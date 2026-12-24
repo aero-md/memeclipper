@@ -1,0 +1,173 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using MemeClip.Core.Media;
+using MemeClip.Core.Processes;
+using MemeClip.Core.Tools;
+
+namespace MemeClip.Core.Sources;
+
+/// <summary>Couture de test : les tests d'intégration servent des vidéos générées, sans réseau.</summary>
+internal interface IDownloader
+{
+    Task<IReadOnlyList<SourceVideo>> ReadAsync(ParsedLink link, WorkFolder folder, CancellationToken ct);
+
+    Task<string> FetchPreviewAsync(SourceVideo source, WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
+
+    /// <summary>Vidéo entière, horodatée à partir de zéro.</summary>
+    Task<string> FetchWholeAsync(SourceVideo source, int? height, bool sound, WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
+
+    /// <summary>Un fichier par fenêtre, dans l'ordre, qui garde les horodatages de la source.</summary>
+    Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound,
+        WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
+}
+
+internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, string cacheFolder) : IDownloader
+{
+    private const string ProgressMark = "@memeclip|";
+
+    public async Task<IReadOnlyList<SourceVideo>> ReadAsync(ParsedLink link, WorkFolder folder, CancellationToken ct)
+    {
+        var result = await RunAsync(["-J", "-f", "bv*+ba/b/bv*/ba"], link.Url, folder, null, null, ct).ConfigureAwait(false);
+        var json = result.Output.Split('\n').FirstOrDefault(l => l.StartsWith('{'));
+        if (json is null) throw Failure(result, ClipError.NoVideo);
+        try
+        {
+            // Un post mêlant photos et vidéos rend un code d'erreur et pourtant un JSON exploitable.
+            return SourceReader.Read(json, link);
+        }
+        catch (ClipException e) when (e.Code == ClipError.NoVideo && result.ExitCode != 0)
+        {
+            throw Failure(result, ClipError.NoVideo);
+        }
+    }
+
+    public Task<string> FetchPreviewAsync(SourceVideo source, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
+    {
+        // X annonce le codec de ses flux HLS mais pas de ses MP4 directs, pourtant en H.264 et bien plus simples.
+        var sort = source.Platform == SourcePlatform.Twitter
+            ? "proto:https,res:480"
+            : "vcodec:h264,res:480,+hdr,proto,lang,acodec:aac";
+        return WholeAsync(source, ["-f", "bv*+ba/b/bv*", "-S", sort, "--merge-output-format", "mp4/mkv"], folder, progress, ct);
+    }
+
+    public Task<string> FetchWholeAsync(SourceVideo source, int? height, bool sound, WorkFolder folder,
+        Action<double, string?> progress, CancellationToken ct) =>
+        WholeAsync(source, [.. BestFormat(height, sound), "--merge-output-format", "mkv"], folder, progress, ct);
+
+    private async Task<string> WholeAsync(SourceVideo source, string[] options, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
+    {
+        var name = "whole" + Guid.NewGuid().ToString("N")[..8];
+        var result = await RunAsync(
+            [.. options, "--newline", "--progress", "--progress-template",
+             $"download:{ProgressMark}%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(info.vcodec)s|%(info.acodec)s",
+             .. Selection(source), "-o", name + ".%(ext)s"],
+            source.Url, folder, line => ReportBytes(line, progress), null, ct).ConfigureAwait(false);
+        if (result.ExitCode != 0) throw Failure(result);
+        return FindFile(folder, name) ?? throw Failure(result, ClipError.Unavailable);
+    }
+
+    public async Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound,
+        WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
+    {
+        var name = "part" + Guid.NewGuid().ToString("N")[..8] + "-";
+        // -copyts garde l'heure de la source : c'est ce qui rend la coupe vérifiable. Matroska la conserve telle quelle.
+        List<string> options =
+        [
+            .. BestFormat(height, sound), "--merge-output-format", "mkv", "--fixup", "never",
+            "--downloader-args", "ffmpeg_i:-rw_timeout 30000000",
+            "--downloader-args", "ffmpeg_o:-copyts -start_at_zero -f matroska",
+            .. Selection(source), "-o", name + "%(section_start)d.%(ext)s",
+        ];
+        foreach (var window in windows)
+            options.AddRange(["--download-sections", string.Create(CultureInfo.InvariantCulture, $"*{window.Start}-{window.End?.ToString(CultureInfo.InvariantCulture) ?? "inf"}")]);
+
+        var current = -1;
+        var result = await RunAsync(options, source.Url, folder,
+            line =>
+            {
+                if (line.StartsWith("[download] Destination:", StringComparison.Ordinal)) Interlocked.Increment(ref current);
+            },
+            line =>
+            {
+                if (EncoderTime().Match(line) is { Success: true } time)
+                {
+                    var index = Math.Clamp(Volatile.Read(ref current), 0, windows.Count - 1);
+                    var window = windows[index];
+                    var length = Math.Max(1, (window.End ?? source.Duration.TotalSeconds) - window.Start);
+                    var done = TimeSpan.TryParse(time.Groups[1].ValueSpan, CultureInfo.InvariantCulture, out var t) ? t.TotalSeconds : 0;
+                    progress((index + Math.Clamp(done / length, 0, 1)) / windows.Count, $"{index + 1}/{windows.Count}");
+                    return true;
+                }
+                return line.Contains("Opening '", StringComparison.Ordinal);
+            }, ct).ConfigureAwait(false);
+        if (result.ExitCode != 0) throw Failure(result);
+        return [.. windows.Select(w => FindFile(folder, name + w.Start.ToString(CultureInfo.InvariantCulture)) ?? throw Failure(result))];
+    }
+
+    private static string[] BestFormat(int? height, bool sound)
+    {
+        var limit = height is { } h ? string.Create(CultureInfo.InvariantCulture, $"[height<={h}]") : "";
+        var format = sound
+            ? $"bv*{limit}+ba/b{limit}/bv*{limit}/bv*+ba/b/bv*"
+            : $"bv{limit}/bv*{limit}/bv/bv*/b";
+        return ["-f", format, "-S", "res,+hdr,fps,proto,lang,channels:2"];
+    }
+
+    private static string[] Selection(SourceVideo source)
+    {
+        if (SourceReader.StoryEntryId(source) is { } story) return ["--match-filters", $"id='{story}'"];
+        return source.PlaylistIndex is { } index ? ["--playlist-items", index.ToString(CultureInfo.InvariantCulture)] : [];
+    }
+
+    private async Task<ProcessResult> RunAsync(IEnumerable<string> options, string url, WorkFolder folder,
+        Action<string>? onOutput, Func<string, bool>? onError, CancellationToken ct)
+    {
+        using var access = CookieArguments.Create(cookies, folder.Path);
+        List<string> arguments =
+        [
+            "--ignore-config", "--no-plugin-dirs", "--no-update", "--encoding", "utf-8", "--color", "never",
+            "--no-playlist", "--use-extractors", "youtube.*,twitter.*,instagram.*",
+            "--ffmpeg-location", Path.GetDirectoryName(tools.FFmpeg)!, "--js-runtimes", "deno:" + tools.Deno,
+            "--cache-dir", Path.Combine(cacheFolder, "yt-dlp"),
+            "--socket-timeout", "20", "--retries", "3", "--extractor-retries", "2",
+            .. access.Arguments, .. options, "--", url,
+        ];
+        return await ProcessRunner.RunAsync(new(tools.YtDlp, arguments)
+        {
+            WorkingDirectory = folder.Path,
+            Environment = new Dictionary<string, string>
+            {
+                ["TEMP"] = folder.TempPath,
+                ["TMP"] = folder.TempPath,
+                ["DENO_DIR"] = Path.Combine(cacheFolder, "deno"),
+                ["DENO_NO_UPDATE_CHECK"] = "1",
+            },
+            OnOutputLine = onOutput,
+            OnErrorLine = onError,
+        }, ct).ConfigureAwait(false);
+    }
+
+    private ClipException Failure(ProcessResult result, ClipError fallback = ClipError.Internal)
+    {
+        var failure = Failures.FromDownloader(result.ErrorTail, cookies.Kind != CookieSourceKind.None);
+        return failure.Code == ClipError.Internal ? new(fallback, failure.Details) : failure;
+    }
+
+    private static string? FindFile(WorkFolder folder, string stem) =>
+        Directory.EnumerateFiles(folder.Path, stem + ".*").FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == stem
+                                                                              && Path.GetExtension(f) is not (".part" or ".ytdl"));
+
+    internal static void ReportBytes(string line, Action<double, string?> progress)
+    {
+        if (!line.StartsWith(ProgressMark, StringComparison.Ordinal) || line[ProgressMark.Length..].Split('|') is not [var a, var b, var video, var audio]) return;
+        if (!double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out var done)
+            || !double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var total) || total <= 0) return;
+        // Image et son arrivent l'un après l'autre, et l'image pèse presque tout.
+        var (from, to) = video == "none" ? (0.85, 1.0) : audio == "none" ? (0.0, 0.85) : (0.0, 1.0);
+        progress(from + Math.Clamp(done / total, 0, 1) * (to - from),
+            string.Create(CultureInfo.InvariantCulture, $"{done / 1e6:0} Mo / {total / 1e6:0} Mo"));
+    }
+
+    [GeneratedRegex(@"^(?:frame=.*|size=.*)time=(\d+:\d\d:\d\d(?:\.\d+)?)")]
+    private static partial Regex EncoderTime();
+}
