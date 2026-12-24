@@ -24,7 +24,8 @@ public sealed class TimeBox : TextBox
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == SecondsProperty) ShowValue();
+        // En lecture la valeur change sans arrêt : une saisie en cours ne doit pas être effacée.
+        if (change.Property == SecondsProperty && (!IsFocused || Text == TimeText.Precise(change.GetOldValue<double>()))) ShowValue();
     }
 
     protected override void OnGotFocus(FocusChangedEventArgs e)

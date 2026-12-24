@@ -102,6 +102,14 @@ public sealed class Timeline : Control
         SetView((item.Start.TotalSeconds + item.End.TotalSeconds - length) / 2, length);
     }
 
+    /// <summary>Zoome sur le passage choisi s'il est trop petit pour être attrapé (30 s sur 3 h font 3 pixels).</summary>
+    public void RevealSelection()
+    {
+        if (Cuts?.SelectedItem is not { } item) return;
+        var (a, b) = (ToX(item.Start.TotalSeconds), ToX(item.End.TotalSeconds));
+        if (b - a < 48 || a < 0 || b > Bounds.Width) SetView(item.Start.TotalSeconds - item.Duration.TotalSeconds, item.Duration.TotalSeconds * 3);
+    }
+
     private void Zoom(double factor, double anchor)
     {
         // Ancre hors de la vue : on zoome autour du centre, sans saut.
@@ -128,8 +136,8 @@ public sealed class Timeline : Control
         base.OnPropertyChanged(change);
         if (change.Property == CutsProperty)
         {
-            if (change.OldValue is CutList old) old.Changed -= InvalidateVisual;
-            if (change.NewValue is CutList cuts) cuts.Changed += InvalidateVisual;
+            if (change.OldValue is CutList old) old.Changed -= OnCutsChanged;
+            if (change.NewValue is CutList cuts) cuts.Changed += OnCutsChanged;
             ShowAll();
         }
         else if (change.Property == PositionProperty)
@@ -142,7 +150,13 @@ public sealed class Timeline : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
-        if (Cuts is { } cuts) cuts.Changed -= InvalidateVisual;
+        if (Cuts is { } cuts) cuts.Changed -= OnCutsChanged;
+    }
+
+    private void OnCutsChanged()
+    {
+        if (_viewStart + _viewLength > Duration) SetView(_viewStart, _viewLength);
+        else InvalidateVisual();
     }
 
     protected override AutomationPeer OnCreateAutomationPeer() => new ControlAutomationPeer(this);
@@ -273,7 +287,7 @@ public sealed class Timeline : Control
         var (dx, dy) = (e.Delta.X, e.Delta.Y);
         if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) || dx != 0)
             SetView(_viewStart - (dx != 0 ? dx : dy) * _viewLength * 0.12, _viewLength);
-        else Zoom(Math.Pow(0.8, dy), ToTime(e.GetPosition(this).X));
+        else Zoom(Math.Pow(Duration > 1800 ? 0.65 : 0.8, dy), ToTime(e.GetPosition(this).X));
         e.Handled = true;
     }
 

@@ -8,22 +8,24 @@ namespace MemeClip.App.Editing;
 /// </summary>
 public sealed class CutList
 {
-    private static readonly TimeSpan NewLength = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongVideo = TimeSpan.FromMinutes(10);
     private readonly List<ClipSegment> _items = [];
+    private readonly ClipSegment _proposal;
 
     public CutList(TimeSpan duration)
     {
         Duration = duration;
         MinLength = duration < TimeSpan.FromMilliseconds(100) ? duration : TimeSpan.FromMilliseconds(100);
         // Une vidéo courte est gardée entière, une longue commence par un extrait à ajuster.
-        var end = duration <= TimeSpan.FromSeconds(30) ? duration : TimeSpan.FromSeconds(10);
-        _items.Add(new(TimeSpan.Zero, end));
+        var end = duration <= TimeSpan.FromSeconds(30) ? duration
+            : duration <= LongVideo ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(30);
+        _items.Add(_proposal = new(TimeSpan.Zero, end));
         Selected = 0;
     }
 
     public event Action? Changed;
 
-    public TimeSpan Duration { get; }
+    public TimeSpan Duration { get; private set; }
     public TimeSpan MinLength { get; }
     public IReadOnlyList<ClipSegment> Items => _items;
 
@@ -32,6 +34,17 @@ public sealed class CutList
 
     public ClipSegment? SelectedItem => Selected >= 0 ? _items[Selected] : null;
     public TimeSpan Total => _items.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.Duration);
+
+    /// <summary>La durée réelle diffère un peu de celle annoncée : ce qui dépasse est coupé ou retiré.</summary>
+    public void SetDuration(TimeSpan duration)
+    {
+        if (duration == Duration || duration < MinLength) return;
+        Duration = duration;
+        _items.RemoveAll(s => s.Start > duration - MinLength);
+        if (_items.Count > 0 && _items[^1].End > duration) _items[^1] = _items[^1] with { End = duration };
+        Selected = Math.Min(Selected, _items.Count - 1);
+        Changed?.Invoke();
+    }
 
     public void Select(int index)
     {
@@ -68,7 +81,9 @@ public sealed class CutList
     public bool MarkEnd(TimeSpan at)
     {
         if (SelectedItem is not { } item || at > CeilingOf(Selected) || at < FloorOf(Selected) + MinLength) return false;
-        Replace(Selected, at >= item.Start + MinLength
+        // Le passage proposé sur une longue vidéo se déplace : l'étirer donnerait un clip d'une heure.
+        var follows = Duration > LongVideo && _items.Count == 1 && item == _proposal && at > item.End;
+        Replace(Selected, at >= item.Start + MinLength && !follows
             ? item with { End = at }
             : new(Max(at - item.Duration, FloorOf(Selected)), at));
         return true;
@@ -77,6 +92,10 @@ public sealed class CutList
     /// <summary>Ajoute un passage au temps donné, ou dans l'espace libre suivant. false s'il n'y a plus de place.</summary>
     public bool Add(TimeSpan at)
     {
+        // Sur une longue vidéo, le passage proposé au départ et jamais touché laisse sa place.
+        if (Duration > LongVideo && _items is [var only] && only == _proposal && at >= only.End) _items.Clear();
+        var length = Duration > LongVideo ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(5);
+
         var gaps = new List<(int Index, TimeSpan From, TimeSpan To)>();
         for (var i = 0; i <= _items.Count; i++)
         {
@@ -88,8 +107,8 @@ public sealed class CutList
 
         var next = gaps.FindIndex(g => g.To - Max(at, g.From) >= MinLength);
         var gap = next >= 0 ? gaps[next] : gaps[^1];
-        var start = next >= 0 ? Max(at, gap.From) : Max(gap.From, gap.To - NewLength);
-        _items.Insert(gap.Index, new(start, Min(start + NewLength, gap.To)));
+        var start = next >= 0 ? Max(at, gap.From) : Max(gap.From, gap.To - length);
+        _items.Insert(gap.Index, new(start, Min(start + length, gap.To)));
         Selected = gap.Index;
         Changed?.Invoke();
         return true;
