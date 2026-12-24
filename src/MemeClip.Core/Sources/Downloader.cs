@@ -54,7 +54,21 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         Action<double, string?> progress, CancellationToken ct) =>
         WholeAsync(source, [.. BestFormat(height, sound), "--merge-output-format", "mkv"], folder, progress, ct);
 
+    /// <summary>YouTube refuse parfois (403) une adresse qu'il vient de donner : on en redemande une, puis on passe par HLS.</summary>
     private async Task<string> WholeAsync(SourceVideo source, string[] options, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                // Le dernier -S donné est prioritaire sur les précédents.
+                return await WholeOnceAsync(source, attempt < 2 ? options : [.. options, "-S", "proto:m3u8_native"], folder, progress, ct).ConfigureAwait(false);
+            }
+            catch (ClipException e) when (attempt < 2 && e.Details?.Contains(Failures.MediaRefused, StringComparison.OrdinalIgnoreCase) == true) { }
+        }
+    }
+
+    private async Task<string> WholeOnceAsync(SourceVideo source, string[] options, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         var name = "whole" + Guid.NewGuid().ToString("N")[..8];
         var result = await RunAsync(

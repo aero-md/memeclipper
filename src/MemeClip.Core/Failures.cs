@@ -8,6 +8,8 @@ internal static partial class Failures
     private const int DiskFullHResult = unchecked((int)0x80070070);
     private const int HandleDiskFullHResult = unchecked((int)0x80070027);
 
+    public const string MediaRefused = "unable to download video data: HTTP Error 403";
+
     // L'ordre compte : le premier motif trouvé l'emporte.
     private static readonly (ClipError Code, string[] Patterns)[] Rules =
     [
@@ -34,6 +36,8 @@ internal static partial class Failures
             "No video could be found", "There is no video in this post", "No video formats found", "no video in this",
             "Requested format is not available", "does not contain any video",
         ]),
+        // L'extraction a réussi, donc la vidéo existe : c'est l'adresse du média qui a été refusée.
+        (ClipError.Network, [MediaRefused]),
         (ClipError.Unavailable,
         [
             "Video unavailable", "This video is unavailable", "has been removed", "is not available", "isn't available", "no longer available",

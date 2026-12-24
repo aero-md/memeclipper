@@ -21,6 +21,7 @@ public class FailuresTests
     [InlineData("ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271", ClipError.CookiesUnreadable)]
     [InlineData("ERROR: Failed to decrypt with DPAPI", ClipError.CookiesUnreadable)]
     [InlineData("ERROR: unable to write data: [Errno 28] No space left on device", ClipError.DiskFull)]
+    [InlineData("ERROR: unable to download video data: HTTP Error 403: Forbidden", ClipError.Network)]
     [InlineData("ERROR: ffmpeg exited with code 1", ClipError.Internal)]
     public void Translates_downloader_errors(string stderr, ClipError expected) =>
         Assert.Equal(expected, Failures.FromDownloader("WARNING: login required somewhere\n" + stderr, hasCookies: false).Code);
