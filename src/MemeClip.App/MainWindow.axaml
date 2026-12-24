@@ -1,0 +1,13 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="using:MemeClip.App.Playback"
+        x:Class="MemeClip.App.MainWindow"
+        Title="MemeClip (proto)" Width="960" Height="620">
+  <Grid RowDefinitions="*,Auto" Margin="16" RowSpacing="12">
+    <Panel>
+      <p:VideoView x:Name="Video" />
+      <Border Width="260" BorderBrush="White" BorderThickness="2" Background="#40FF3060" />
+    </Panel>
+    <Slider x:Name="Seek" Grid.Row="1" Minimum="0" Maximum="10" />
+  </Grid>
+</Window>
