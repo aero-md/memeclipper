@@ -1,6 +1,6 @@
 namespace MemeClip.Core;
 
-public enum SourcePlatform { YouTube, Twitter, Instagram }
+public enum SourcePlatform { YouTube, Twitter, Instagram, TikTok, Twitch }
 
 /// <summary>Une vidéo trouvée derrière un lien. Un post ou une story peut en contenir plusieurs.</summary>
 /// <param name="Id">Unique et stable pour (lien, position) ; sert de clé de cache.</param>
@@ -21,9 +21,17 @@ public sealed record SourceVideo(
     string? ThumbnailUrl,
     IReadOnlyList<int> AvailableHeights);
 
-/// <summary>Copie locale légère, prête à lire. Durée et dimensions mesurées sur le fichier.</summary>
+/// <summary>Aperçu prêt à lire : copie locale légère, ou flux distant pour les longues vidéos.</summary>
+/// <param name="Path">Fichier local, ou adresse https quand Remote n'est pas null.</param>
 /// <param name="Width">Dimensions affichées (rotation et pixels non carrés pris en compte).</param>
-public sealed record PreviewMedia(string Path, TimeSpan Duration, int Width, int Height, bool HasAudio);
+/// <param name="Remote">null pour un fichier local.</param>
+public sealed record PreviewMedia(string Path, TimeSpan Duration, int Width, int Height, bool HasAudio, RemoteStream? Remote = null);
+
+/// <summary>De quoi ouvrir un flux distant. Les adresses sont signées et contiennent l'IP : jamais journalisées, affichées ni enregistrées.</summary>
+/// <param name="AudioUrl">Piste audio séparée, à la même origine de temps ; null si le son est dans Path.</param>
+/// <param name="Headers">En-têtes HTTP à envoyer pour les deux adresses.</param>
+/// <param name="ExpiresAt">Au-delà, rappeler PreparePreviewAsync ; null si inconnu.</param>
+public sealed record RemoteStream(string? AudioUrl, IReadOnlyDictionary<string, string> Headers, DateTimeOffset? ExpiresAt);
 
 public enum CookieSourceKind { None, Browser, File }
 

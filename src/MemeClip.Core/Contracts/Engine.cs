@@ -13,8 +13,9 @@ public interface IClipEngine
     /// <summary>Lit les métadonnées, sans télécharger. Rend au moins une vidéo ou lève ClipException.</summary>
     Task<IReadOnlyList<SourceVideo>> ResolveAsync(string url, CancellationToken ct);
 
-    /// <summary>Télécharge (ou reprend du cache) la copie légère pour l'aperçu.</summary>
-    Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct);
+    /// <summary>Prépare l'aperçu : copie légère (téléchargée ou reprise du cache), ou flux distant si la vidéo est longue.</summary>
+    /// <param name="allowRemote">false : l'interface n'a pas pu lire le flux, il faut une copie locale.</param>
+    Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct, bool allowRemote = true);
 
     /// <summary>Récupère les passages en bonne qualité et produit le MP4. Rien ne reste à OutputPath en cas d'échec ou d'annulation.</summary>
     Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct);

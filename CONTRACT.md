@@ -1,6 +1,6 @@
 # MemeClip : contrat entre moteur et interface
 
-Appli de bureau Windows x64, native (aucun moteur web), partageable : clipper des moments de vidéos YouTube, X/Twitter et Instagram pour en faire des mèmes.
+Appli de bureau Windows x64, native (aucun moteur web), partageable : clipper des moments de vidéos YouTube, X/Twitter, Instagram, TikTok et Twitch (rediffusions publiques) pour en faire des mèmes.
 
 Le code fait foi : `src/MemeClip.Core/Contracts/`. Seul le chef d'équipe modifie ce dossier et ce fichier.
 
@@ -27,6 +27,7 @@ L'interface travaille sur ses propres `FakeClipEngine` / `FakeToolchain` (option
 - Annulation : `OperationCanceledException`, processus enfants tués, fichiers partiels supprimés.
 - Autres échecs : `ClipException` et rien d'autre. Le moteur donne un code, l'interface écrit la phrase.
 - Temps : toujours ceux de la vidéo source. L'aperçu a la même origine et la même durée que l'export.
+- Longues vidéos (plus de 20 min) : l'aperçu est un flux distant (`PreviewMedia.Remote`), rien n'est téléchargé d'avance. C'est le moteur qui choisit. Si le flux est illisible, l'interface rappelle `PreparePreviewAsync` avec `allowRemote: false` ; s'il a expiré, elle rappelle normalement. Montage et position sont gardés.
 - Cadre : toujours `FrameMath`, des deux côtés. Dimensions affichées.
 - Dimensions de sortie : paires, sans suréchantillonnage. En Stretch, la hauteur de la source est gardée et la largeur suit le format ; le petit côté est ensuite plafonné par la qualité.
 - Son : gain linéaire 0 à 3, 0 = pas de piste audio. `volume` de mpv suit une courbe cubique, il n'est donc pas égal au gain x 100 : l'aperçu doit sonner comme l'export.
