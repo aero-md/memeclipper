@@ -51,7 +51,8 @@ public sealed class ClipEngine : IClipEngine
         return await downloader.ReadAsync(link, folder, ct).ConfigureAwait(false);
     }, ct);
 
-    public Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct) => Failures.GuardAsync(async () =>
+    public Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct,
+        bool allowRemote = true) => Failures.GuardAsync(async () =>
     {
         source = Checked(source);
         var reporter = new ProgressReporter(progress);
