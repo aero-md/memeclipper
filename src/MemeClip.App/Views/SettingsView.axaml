@@ -12,7 +12,7 @@
         <StackPanel Margin="28,8,28,28">
           <TextBlock Classes="heading" Text="Connexion" />
           <TextBlock Classes="body" Margin="0,8,0,0" FontSize="13" LineHeight="19"
-                     Text="Les stories Instagram et certaines vidéos demandent un compte. Choisis le navigateur où tu es déjà connecté." />
+                     Text="Certaines vidéos demandent un compte, comme les stories Instagram. Choisis le navigateur où tu es déjà connecté." />
           <ListBox Classes="choices" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" Margin="-10,10,-10,0"
                    AutomationProperties.Name="Navigateur utilisé pour la connexion">
             <ListBox.Styles>

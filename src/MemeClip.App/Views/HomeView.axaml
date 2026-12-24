@@ -29,7 +29,7 @@
 
       <Panel Margin="0,18,0,0" MinHeight="96">
         <StackPanel x:Name="Hint" Spacing="4">
-          <TextBlock Text="YouTube, X / Twitter et Instagram (posts, reels, stories)." Classes="muted" FontSize="14" />
+          <TextBlock Text="YouTube, X / Twitter, Instagram, TikTok et les rediffusions Twitch." Classes="muted" FontSize="14" />
           <TextBlock Text="Ctrl+V suffit, où que tu sois sur cet écran." Classes="muted" FontSize="14" />
         </StackPanel>
         <v:ProgressLine DataContext="{Binding Operation}" IsVisible="{Binding IsRunning}" />
