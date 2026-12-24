@@ -1,0 +1,28 @@
+# MemeClip
+
+Appli Windows native pour garder les meilleurs moments d'une vidéo YouTube, X/Twitter ou Instagram et en faire un clip.
+
+- Un ou plusieurs passages, assemblés dans un seul MP4
+- Original, 16:9, 9:16, 1:1 ou 4:5, recadré ou étiré
+- Qualité au choix, son de 0 à 300 %
+
+Il est interdit d'utiliser le contenu de quelqu'un d'autre sans son accord.
+
+## Installer
+
+Dézipper `MemeClip-win-x64.zip` et lancer `MemeClip.exe`. Au premier lancement, l'appli propose de télécharger yt-dlp, ffmpeg et deno (environ 275 Mo) s'ils manquent.
+
+Les stories Instagram demandent un compte : choisir son navigateur ou un `cookies.txt` dans les réglages.
+
+## Développer
+
+.NET 10 et 7-Zip requis.
+
+```powershell
+.\tools\fetch-libmpv.ps1                                      # une fois
+dotnet run --project src/MemeClip.App
+dotnet test tests/MemeClip.Core.Tests --filter "Category!=Network"
+.\tools\publish.ps1                                           # produit le zip
+```
+
+`CONTRACT.md` décrit la frontière entre le moteur (`MemeClip.Core`) et l'interface (`MemeClip.App`). `MemeClip.App --fake video.mp4` lance l'interface sans réseau.
