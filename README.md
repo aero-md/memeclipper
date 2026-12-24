@@ -1,10 +1,11 @@
 # MemeClip
 
-Appli Windows native pour garder les meilleurs moments d'une vidéo YouTube, X/Twitter ou Instagram et en faire un clip.
+Appli Windows native pour garder les meilleurs moments d'une vidéo YouTube, X/Twitter, Instagram, TikTok ou d'une rediffusion Twitch publique, et en faire un clip.
 
 - Un ou plusieurs passages, assemblés dans un seul MP4
 - Original, 16:9, 9:16, 1:1 ou 4:5, recadré ou étiré
 - Qualité au choix, son de 0 à 300 %
+- Vidéos de plusieurs heures (YouTube et Twitch) lues en streaming : seuls les passages gardés sont téléchargés en bonne qualité
 
 Il est interdit d'utiliser le contenu de quelqu'un d'autre sans son accord.
 
