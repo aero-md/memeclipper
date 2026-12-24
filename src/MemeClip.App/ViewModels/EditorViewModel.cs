@@ -334,8 +334,10 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private (double, double) SourceSize()
     {
-        // TikTok annonce parfois de fausses dimensions : là, seul le fichier préparé fait foi.
-        if (Source.Platform == SourcePlatform.TikTok && Preview is { Width: > 0, Height: > 0 }) return (Preview.Width, Preview.Height);
+        // TikTok annonce 576p pour des fichiers en 540p : à peu de chose près, le fichier préparé fait foi.
+        // Un écart net veut dire autre chose : l'aperçu est une copie légère, et l'export prendra mieux.
+        if (Source.Platform == SourcePlatform.TikTok && Preview is { Width: > 0, Height: > 0 } && Source.Height < Preview.Height * 1.2)
+            return (Preview.Width, Preview.Height);
         if (Source is { Width: > 0, Height: > 0 }) return (Source.Width, Source.Height);
         if (Source.AvailableHeights.Count == 0 || Preview.Height <= 0) return (0, 0);
         double height = Source.AvailableHeights.Max();

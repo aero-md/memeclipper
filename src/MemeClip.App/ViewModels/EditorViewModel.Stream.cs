@@ -139,6 +139,8 @@ public sealed partial class EditorViewModel
         try
         {
             await Task.Delay(ShowWaitAfter, watch.Token);
+            // L'image a pu arriver entre la fin du délai et la reprise ici : la barre resterait allumée.
+            if (watch.IsCancellationRequested) return;
             IsWaiting = true;
             if (Preview.Remote is null) return;
             // Un long glissé enchaîne les recherches : tant que des images arrivent, le flux est vivant.
@@ -146,6 +148,7 @@ public sealed partial class EditorViewModel
             {
                 seen = _player.Arrivals;
                 await Task.Delay(GiveUpAfter, watch.Token);
+                if (watch.IsCancellationRequested) return;
             }
             StopWatching();
             OnStreamCut();
