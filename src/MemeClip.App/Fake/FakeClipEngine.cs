@@ -7,6 +7,8 @@ namespace MemeClip.App.Fake;
 /// un nom de ClipError fait échouer la lecture du lien (« https://x.com/LoginRequired »), « preview-DiskFull »
 /// l'aperçu, « export-DiskFull » l'export, « multi » donne trois vidéos, « muet » une vidéo sans son,
 /// « petit » une source en 480p, « casse » un aperçu illisible.
+/// Avec --remote : « flux » lit la vidéo sur ce serveur, « flux-separe » avec le son à part, « flux-mort » une adresse
+/// introuvable, « flux-expire » un flux périmé au bout de 40 s.
 /// </summary>
 public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
 {
@@ -27,15 +29,25 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
         var count = url.Contains("multi") ? 3 : 1;
         var shown = small ? (Width: 854, Height: 480) : (info.Width, info.Height);
         return [.. Enumerable.Range(1, count).Select(i => new SourceVideo(
-            $"fake-{url.GetHashCode():x}-{i}", SourcePlatform.YouTube, url, count > 1 ? i : null,
+            $"fake-{url.GetHashCode():x}-{i}", url.Contains("twitch") ? SourcePlatform.Twitch : url.Contains("tiktok") ? SourcePlatform.TikTok : SourcePlatform.YouTube, url, count > 1 ? i : null,
             count > 1 ? $"Story {i} : ce qui s'est passé hier" : "Le meilleur moment du live : \"QUOI ?!\" (réaction)",
             "Une chaîne", info.Duration, shown.Width, shown.Height, info.HasAudio && !url.Contains("muet"),
             File.Exists($"{options.VideoPath}.{i}.jpg") ? new Uri($"{options.VideoPath}.{i}.jpg").AbsoluteUri : null,
             small ? [480, 360] : [1080, 720, 480, 360]))];
     }
 
-    public async Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct)
+    public async Task<PreviewMedia> PreparePreviewAsync(SourceVideo source, IProgress<WorkProgress>? progress, CancellationToken ct, bool allowRemote = true)
     {
+        if (allowRemote && options.RemoteServer is { } server && source.Url.Contains("flux"))
+        {
+            await Task.Delay(options.Fast ? 300 : 2000, ct);
+            var media = await ProbeAsync(ct);
+            var split = source.Url.Contains("separe");
+            return new($"{server}/{(source.Url.Contains("mort") ? "absent" : split ? "video" : "tout")}?sig=SECRET", media.Duration, media.Width, media.Height, source.HasAudio,
+                new(split ? $"{server}/audio?sig=SECRET" : null,
+                    new Dictionary<string, string> { ["User-Agent"] = "Faux/1.0 (a, b)", ["X-Liste"] = "un,deux, trois" },
+                    source.Url.Contains("expire") ? DateTimeOffset.UtcNow.AddSeconds(40) : null));
+        }
         await RunAsync(WorkStage.Downloading, 0, 1, 25, progress, ct, i => $"{i * 1.6:0} Mo / 40 Mo", Failure(source.Url, "preview-"));
         var info = await ProbeAsync(ct);
         return new(source.Url.Contains("casse") ? options.VideoPath + ".absent" : options.VideoPath!,

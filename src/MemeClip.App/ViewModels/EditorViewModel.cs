@@ -31,6 +31,8 @@ public sealed partial class EditorViewModel : ObservableObject
             (source, preview, services, desktop, showOverlay, login, install);
         Cuts = new(preview.Duration);
         Cuts.Changed += OnCutsChanged;
+        // Relevées une fois : elles ne changent pas quand le flux est renouvelé.
+        (MediaWidth, MediaHeight, HasAudio) = (preview.Width, preview.Height, preview.HasAudio);
         _size = SourceSize();
         var side = (int)Math.Min(_size.Width, _size.Height);
         bool Fits(int limit) => side == 0 || side >= limit;
@@ -47,10 +49,12 @@ public sealed partial class EditorViewModel : ObservableObject
     }
 
     public SourceVideo Source { get; }
-    public PreviewMedia Preview { get; }
+    public PreviewMedia Preview { get; private set; }
     public CutList Cuts { get; }
-    public double Duration => Preview.Duration.TotalSeconds;
-    public bool HasAudio => Preview.HasAudio;
+    public double Duration => Cuts.Duration.TotalSeconds;
+    public double MediaWidth { get; }
+    public double MediaHeight { get; }
+    public bool HasAudio { get; }
 
     // Lecture
 
@@ -72,13 +76,13 @@ public sealed partial class EditorViewModel : ObservableObject
     public void Attach(IPlayer player)
     {
         _player = player;
-        PlayerError = null;
         player.MediaLoaded += OnLoaded;
         player.MediaFailed += OnFailed;
         player.PositionChanged += OnPlayerMoved;
         player.PausedChanged += OnPausedChanged;
         player.Ended += OnEnded;
-        player.Load(Preview.Path);
+        player.WaitingChanged += OnWaitingChanged;
+        OpenPreview();
     }
 
     public void Detach()
@@ -90,18 +94,12 @@ public sealed partial class EditorViewModel : ObservableObject
         player.PositionChanged -= OnPlayerMoved;
         player.PausedChanged -= OnPausedChanged;
         player.Ended -= OnEnded;
-        IsPlaying = false;
+        player.WaitingChanged -= OnWaitingChanged;
+        Stream.Cancel();
+        StopWatching();
+        _wantsPlay = IsPlaying = false;
         StopResult();
     }
-
-    private void OnLoaded()
-    {
-        ApplyVolume();
-        if (Position > 0) SeekTo(Position, true);
-    }
-
-    private void OnFailed(string reason) =>
-        PlayerError = new("Impossible de lire l'aperçu de cette vidéo.", reason);
 
     private void OnPausedChanged()
     {
@@ -111,13 +109,16 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private void OnEnded()
     {
+        if (IsStreamCut()) return;
         _ended = true;
+        _wantsPlay = false;
         StopResult();
     }
 
     private void OnPlayerMoved()
     {
         FrameDuration = _player!.FrameDuration;
+        if (Stream.IsRunning || IsStrayJump(_player.Position)) return;
         Position = Math.Min(_player.Position, Duration);
         if (_resultIndex < 0 || !IsPlaying) return;
         var items = Cuts.Items;
@@ -126,8 +127,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (Position < current.End.TotalSeconds - Frame / 2) return;
         if (_resultIndex == items.Count - 1)
         {
-            StopResult();
-            _player.Pause();
+            PausePlayer();
             SeekTo(current.End.TotalSeconds - Frame, true);
             return;
         }
@@ -138,22 +138,34 @@ public sealed partial class EditorViewModel : ObservableObject
     [RelayCommand]
     public void TogglePlay()
     {
-        if (IsPlaying) { _player?.Pause(); return; }
+        if (IsPlaying || _wantsPlay) { PausePlayer(); return; }
         if (_ended || Position >= LastFrame - Frame / 2) SeekTo(0, true);
+        _wantsPlay = true;
+        if (RenewIfExpired()) return;
         _player?.Play();
     }
 
     [RelayCommand]
     public void TogglePlayResult()
     {
-        if (IsPlayingResult) { _player?.Pause(); return; }
-        if (Cuts.Items.Count == 0 || _player is null) return;
+        if (IsPlayingResult) { PausePlayer(); return; }
+        if (Cuts.Items.Count == 0 || _player is null || Stream.IsRunning) return;
+        _wantsPlay = true;
+        SeekTo(Cuts.Items[0].Start.TotalSeconds, true);
+        // Flux expiré : il se renouvelle, et la lecture reprend au début du premier passage.
+        if (Stream.IsRunning) return;
         _resultIndex = 0;
         IsPlayingResult = true;
-        SeekTo(Cuts.Items[0].Start.TotalSeconds, true);
         // IsPlaying passe à vrai tout de suite : sinon une pause encore en route annulerait la lecture.
         IsPlaying = true;
         _player.Play();
+    }
+
+    private void PausePlayer()
+    {
+        _wantsPlay = false;
+        StopResult();
+        _player?.Pause();
     }
 
     private void StopResult()
@@ -168,7 +180,8 @@ public sealed partial class EditorViewModel : ObservableObject
     public void StepFrame(int direction)
     {
         StopResult();
-        _ended = false;
+        _ended = _wantsPlay = false;
+        if (RenewIfExpired()) return;
         _player?.Step(direction);
     }
 
@@ -189,7 +202,7 @@ public sealed partial class EditorViewModel : ObservableObject
     public void Scrub(double seconds, bool exact)
     {
         StopResult();
-        if (!exact && IsPlaying) _player?.Pause();
+        if (!exact && _wantsPlay) PausePlayer();
         SeekTo(seconds, exact);
     }
 
@@ -197,6 +210,8 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         _ended = false;
         Position = Math.Clamp(seconds, 0, LastFrame);
+        // Pendant une reprise, la nouvelle vidéo s'ouvrira directement à cette position.
+        if (Stream.IsRunning || RenewIfExpired()) return;
         _player?.Seek(Position, exact);
     }
 
@@ -226,26 +241,45 @@ public sealed partial class EditorViewModel : ObservableObject
         ExportCommand.NotifyCanExecuteChanged();
     }
 
-    [RelayCommand] public void AddCut() => Cuts.Add(TimeSpan.FromSeconds(Position));
+    /// <summary>Un passage vient d'être posé : la frise doit le montrer assez grand pour être ajusté.</summary>
+    public event Action? CutPlaced;
+
+    [RelayCommand]
+    public void AddCut()
+    {
+        if (Cuts.Add(TimeSpan.FromSeconds(Position))) CutPlaced?.Invoke();
+    }
+
     [RelayCommand(CanExecute = nameof(HasSelection))] public void RemoveCut() => Cuts.RemoveSelected();
-    [RelayCommand] public void MarkStart() => Cuts.MarkStart(TimeSpan.FromSeconds(Position));
+
+    [RelayCommand]
+    public void MarkStart()
+    {
+        if (Cuts.MarkStart(TimeSpan.FromSeconds(Position))) CutPlaced?.Invoke();
+    }
 
     // L'image affichée fait partie du passage : la fin tombe donc juste après elle.
     [RelayCommand]
-    public void MarkEnd() => Cuts.MarkEnd(TimeSpan.FromSeconds(Position >= LastFrame - Frame / 2 ? Duration : Position + Frame));
+    public void MarkEnd()
+    {
+        if (Cuts.MarkEnd(TimeSpan.FromSeconds(Position >= LastFrame - Frame / 2 ? Duration : Position + Frame))) CutPlaced?.Invoke();
+    }
 
     public void TypeStart(double seconds)
     {
         if (!HasSelection) return;
-        Cuts.SetStart(Cuts.Selected, TimeSpan.FromSeconds(seconds));
+        // Un début tapé après la fin emmène le passage entier, comme le bouton « Début ici ».
+        if (!Cuts.MarkStart(TimeSpan.FromSeconds(seconds))) Cuts.SetStart(Cuts.Selected, TimeSpan.FromSeconds(seconds));
         Scrub(SelectedStart, true);
+        CutPlaced?.Invoke();
     }
 
     public void TypeEnd(double seconds)
     {
         if (!HasSelection) return;
-        Cuts.SetEnd(Cuts.Selected, TimeSpan.FromSeconds(seconds));
+        if (!Cuts.MarkEnd(TimeSpan.FromSeconds(seconds))) Cuts.SetEnd(Cuts.Selected, TimeSpan.FromSeconds(seconds));
         Scrub(SelectedEnd - Frame, true);
+        CutPlaced?.Invoke();
     }
 
     // Image
@@ -300,6 +334,8 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private (double, double) SourceSize()
     {
+        // TikTok annonce parfois de fausses dimensions : là, seul le fichier préparé fait foi.
+        if (Source.Platform == SourcePlatform.TikTok && Preview is { Width: > 0, Height: > 0 }) return (Preview.Width, Preview.Height);
         if (Source is { Width: > 0, Height: > 0 }) return (Source.Width, Source.Height);
         if (Source.AvailableHeights.Count == 0 || Preview.Height <= 0) return (0, 0);
         double height = Source.AvailableHeights.Max();
@@ -344,7 +380,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasSelection))]
     public async Task ExportAsync()
     {
-        _player?.Pause();
+        PausePlayer();
         var path = await _desktop.PickExportFileAsync(FileNames.FromTitle(Source.Title), _services.Settings.Current.LastFolder);
         if (path is null || !HasSelection) return;
         _services.Settings.Update(s => s with { LastFolder = Path.GetDirectoryName(path) });
@@ -360,5 +396,7 @@ public sealed partial class EditorViewModel : ObservableObject
         return export.StartAsync();
     }
 
+    [RelayCommand] private void Login() => _login();
+    [RelayCommand] private void Install() => _install();
     [RelayCommand] private Task CopyDetailsAsync() => _desktop.CopyTextAsync(PlayerError?.Details ?? "");
 }

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using MemeClip.App.Controls;
 using MemeClip.App.ViewModels;
 
 namespace MemeClip.App.Views;
@@ -22,6 +23,7 @@ public partial class EditorView : UserControl
     {
         InitializeComponent();
         Frieze.Scrubbed += (time, exact) => _vm?.Scrub(time, exact);
+        PositionBox.Committed += time => _vm?.Scrub(time, true);
         StartBox.Committed += time => _vm?.TypeStart(time);
         EndBox.Committed += time => _vm?.TypeEnd(time);
         Crop.Clicked += () => _vm?.TogglePlay();
@@ -31,6 +33,7 @@ public partial class EditorView : UserControl
             _vm.CropX = x;
             _vm.CropY = y;
         };
+        AddHandler(KeyDownEvent, OnAnyKeyDown, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnAnyPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
     }
 
@@ -38,14 +41,18 @@ public partial class EditorView : UserControl
     {
         base.OnDataContextChanged(e);
         if (DataContext is not EditorViewModel vm || vm == _vm) return;
-        _vm?.Detach();
         _vm = vm;
+        vm.CutPlaced += Frieze.RevealSelection;
         vm.Attach(Video);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        _vm?.Detach();
+        if (_vm is { } vm)
+        {
+            vm.CutPlaced -= Frieze.RevealSelection;
+            vm.Detach();
+        }
         _vm = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -54,6 +61,12 @@ public partial class EditorView : UserControl
     {
         base.OnGotFocus(e);
         if (e.Source == this) Frieze.Focus();
+    }
+
+    // Un temps validé rend la main aux raccourcis : taper 1:32:10, Entrée, puis I.
+    private void OnAnyKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.Source is Visual source && source.FindAncestorOfType<TimeBox>(includeSelf: true) is not null) Frieze.Focus();
     }
 
     // Après un clic sur un bouton, Espace doit lancer la lecture et non recliquer. Au clavier, le focus reste où il est.

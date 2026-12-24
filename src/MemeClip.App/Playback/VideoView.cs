@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.OpenGL;
 using Avalonia.OpenGL.Controls;
 using Avalonia.Threading;
+using MemeClip.Core;
 
 namespace MemeClip.App.Playback;
 
@@ -30,7 +31,12 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     private nint _render;
     private GCHandle _self;
     private GlInterface? _gl;
-    private string? _pendingFile;
+    private (PreviewMedia Media, double Start)? _pending;
+    private bool _needsSeparateAudio;
+    private bool _isRemote;
+    private bool _starting;
+    private bool _awaitingStart;
+    private bool _buffering;
     private int _frameQueued;
     private int _wakeQueued;
     private bool _fileLoaded;
@@ -52,11 +58,15 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
             ("keep-open", "yes"), ("keepaspect", "no"), ("pause", "yes"), ("hr-seek", "yes"),
             // 300 % en gain linéaire correspond à 144 chez mpv, voir SetGain.
             ("volume-max", "200"), ("audio-client-name", "MemeClip"),
+            // Flux distant : tampon borné, et une coupure se voit en quelques secondes au lieu d'une minute.
+            ("demuxer-max-bytes", "32MiB"), ("demuxer-max-back-bytes", "16MiB"), ("cache-secs", "30"), ("network-timeout", "12"),
         })
             Mpv.Check(Mpv.mpv_set_option_string(_mpv, name, value), name);
         // Scripts Lua intégrés, inutiles ici. Leur liste change selon la version : un refus est sans conséquence.
         foreach (var script in new[] { "stats-overlay", "console", "auto-profiles", "select", "positioning", "commands", "context-menu" })
             _ = Mpv.mpv_set_option_string(_mpv, "load-" + script, "no");
+        // Le bandeau multimédia de Windows afficherait l'adresse du flux.
+        _ = Mpv.mpv_set_option_string(_mpv, "media-controls", "no");
         if (Silent) Mpv.Check(Mpv.mpv_set_option_string(_mpv, "ao", "null"), "ao");
         Mpv.Check(Mpv.mpv_initialize(_mpv), "initialize");
 
@@ -65,6 +75,7 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
         Mpv.Check(Mpv.mpv_observe_property(_mpv, 0, "container-fps", Mpv.FormatDouble), "container-fps");
         Mpv.Check(Mpv.mpv_observe_property(_mpv, 0, "pause", Mpv.FormatFlag), "pause");
         Mpv.Check(Mpv.mpv_observe_property(_mpv, 0, "eof-reached", Mpv.FormatFlag), "eof-reached");
+        Mpv.Check(Mpv.mpv_observe_property(_mpv, 0, "paused-for-cache", Mpv.FormatFlag), "paused-for-cache");
         Mpv.mpv_set_wakeup_callback(_mpv, &OnWakeup, (void*)GCHandle.ToIntPtr(_self));
     }
 
@@ -73,14 +84,23 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     public event Action? PositionChanged;
     public event Action? PausedChanged;
     public event Action? Ended;
+    public event Action? WaitingChanged;
 
     public double Position { get; private set; }
     public bool IsPaused { get; private set; } = true;
     public double FrameDuration { get; private set; } = 1 / 30d;
 
-    public void Load(string path)
+    public bool IsWaiting { get; private set; }
+    public int Arrivals { get; private set; }
+
+    public void Load(PreviewMedia media, double start)
     {
-        _pendingFile = path;
+        _pending = (media, start);
+        _fileLoaded = _seeking = _buffering = _atEnd = _lastSeekWasFast = false;
+        _nextSeek = null;
+        Position = start;
+        _starting = true;
+        UpdateWaiting();
         if (_render != 0) LoadPending();
     }
 
@@ -96,17 +116,29 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     public void Step(int direction)
     {
         if (!_fileLoaded) return;
+        // Reculer oblige mpv à chercher. Sur le réseau, des appuis répétés s'empileraient : on passe par Seek, qui les regroupe.
+        if (_isRemote && (direction < 0 || _seeking))
+        {
+            var target = Math.Max(0, Position + direction * FrameDuration);
+            // Un quart d'image avant, pour ne pas rater l'image visée à un arrondi près.
+            Seek(target, Math.Max(0, target - FrameDuration / 4), true);
+            return;
+        }
         _lastSeekWasFast = false;
         Command(0, direction > 0 ? "frame-step" : "frame-back-step");
     }
 
     /// <summary>Une seule demande à la fois chez mpv : pendant qu'il cherche, seule la dernière est retenue.</summary>
-    public void Seek(double seconds, bool exact)
+    public void Seek(double seconds, bool exact) => Seek(seconds, seconds, exact);
+
+    private void Seek(double shown, double target, bool exact)
     {
-        if (!_fileLoaded) return;
-        MoveTo(seconds);
-        if (_seeking) _nextSeek = (seconds, exact);
-        else StartSeek(seconds, exact);
+        // Sinon Play, appelé juste après, se croirait encore à la fin et repartirait de zéro.
+        _atEnd = false;
+        MoveTo(shown);
+        // Avant l'ouverture, la demande attend aussi.
+        if (_seeking || !_fileLoaded) _nextSeek = (target, exact);
+        else StartSeek(target, exact);
     }
 
     // mpv applique (volume / 100)³ : la racine cubique redonne le gain linéaire du contrat.
@@ -126,6 +158,7 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     {
         _seeking = true;
         _lastSeekWasFast = !exact;
+        UpdateWaiting();
         Command(SeekId, "seek", seconds.ToString("0.######", CultureInfo.InvariantCulture),
             exact ? "absolute+exact" : "absolute+keyframes");
     }
@@ -134,9 +167,23 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     {
         if (!_seeking) return;
         _seeking = false;
+        StartNextSeek();
+        UpdateWaiting();
+    }
+
+    private void StartNextSeek()
+    {
         if (_nextSeek is not { } next) return;
         _nextSeek = null;
         StartSeek(next.Time, next.Exact);
+    }
+
+    private void UpdateWaiting()
+    {
+        var waiting = _starting || _seeking || _buffering;
+        if (waiting == IsWaiting) return;
+        IsWaiting = waiting;
+        WaitingChanged?.Invoke();
     }
 
     private void MoveTo(double seconds)
@@ -148,18 +195,47 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
 
     private void LoadPending()
     {
-        if (_pendingFile is null) return;
-        Command(LoadId, "loadfile", _pendingFile);
-        _pendingFile = null;
+        if (_pending is not { } next) return;
+        _pending = null;
+        var remote = next.Media.Remote;
+        _isRemote = remote is not null;
+        _needsSeparateAudio = remote?.AudioUrl is not null;
+
+        // Tout ce qui dépend de la vidéo repart de zéro : les en-têtes de l'une ne partent jamais avec une autre.
+        Set("pause", "yes");
+        Set("aid", "no");
+        Set("af", "");
+        Set("user-agent", "MemeClip");
+        Command(0, "change-list", "http-header-fields", "clr", "");
+        Command(0, "change-list", "audio-files", "clr", "");
+        Set("start", next.Start.ToString("0.######", CultureInfo.InvariantCulture));
+        if (remote is not null)
+        {
+            foreach (var (name, value) in remote.Headers)
+            {
+                if (name.AsSpan().IndexOfAny('\r', '\n') >= 0 || value.AsSpan().IndexOfAny('\r', '\n') >= 0) continue;
+                if (name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase)) Set("user-agent", value);
+                // « append » prend un seul élément, tel quel : une virgule dans la valeur ne la coupe pas en deux.
+                else Command(0, "change-list", "http-header-fields", "append", $"{name}: {value}");
+            }
+            if (remote.AudioUrl is { } audio) Command(0, "change-list", "audio-files", "append", audio);
+        }
+        _awaitingStart = true;
+        Command(LoadId, "loadfile", next.Media.Path);
     }
 
     // La piste audio attend que le filtre soit choisi : ce qui est déjà en tampon n'y passerait pas.
-    private void StartAudio()
+    private bool StartAudio()
     {
+        var found = false;
         for (var i = 0; i < 4; i++)
-            if (Mpv.mpv_get_property(_mpv, $"track-list/{i}/demux-channel-count", Mpv.FormatDouble, out var channels) >= 0 && channels == 1)
-                Set("af", MonoAsStereo);
+        {
+            if (Mpv.mpv_get_property(_mpv, $"track-list/{i}/demux-channel-count", Mpv.FormatDouble, out var channels) < 0) continue;
+            found = true;
+            if (channels == 1) Set("af", MonoAsStereo);
+        }
         Set("aid", "auto");
+        return found;
     }
 
     private void DrainEvents()
@@ -177,22 +253,33 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
                     FinishSeek();
                     break;
                 case Mpv.EventCommandReply when e->Error < 0 && e->UserData == LoadId:
-                    MediaFailed?.Invoke(Mpv.Error(e->Error));
+                    Fail(Mpv.Error(e->Error));
                     break;
-                case Mpv.EventFileLoaded:
+                case Mpv.EventStartFile:
+                    _awaitingStart = false;
+                    break;
+                case Mpv.EventFileLoaded when !_awaitingStart:
+                    // mpv se contente d'une vidéo muette si la piste son séparée ne s'ouvre pas.
+                    if (!StartAudio() && _needsSeparateAudio)
+                    {
+                        Fail("piste audio illisible");
+                        break;
+                    }
                     _fileLoaded = true;
-                    StartAudio();
+                    StartNextSeek();
                     MediaLoaded?.Invoke();
                     break;
                 case Mpv.EventEndFile:
+                    // Fin de la vidéo remplacée : l'état appartient déjà à la suivante.
+                    if (_awaitingStart) break;
                     var end = (Mpv.EventEndFileData*)e->Data;
-                    _fileLoaded = false;
-                    _seeking = false;
-                    _nextSeek = null;
-                    if (end->Reason == Mpv.EndFileError) MediaFailed?.Invoke(Mpv.Error(end->Error));
+                    if (end->Reason == Mpv.EndFileError) Fail(Mpv.Error(end->Error));
                     break;
-                case Mpv.EventPlaybackRestart:
+                case Mpv.EventPlaybackRestart when !_awaitingStart:
+                    Arrivals++;
+                    _starting = false;
                     FinishSeek();
+                    UpdateWaiting();
                     break;
                 case Mpv.EventPropertyChange:
                     OnProperty((Mpv.EventProperty*)e->Data);
@@ -201,17 +288,29 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
         }
     }
 
+    private void Fail(string reason)
+    {
+        _fileLoaded = _seeking = _starting = _buffering = false;
+        _nextSeek = null;
+        UpdateWaiting();
+        MediaFailed?.Invoke(reason);
+    }
+
     private void OnProperty(Mpv.EventProperty* p)
     {
         if (p->Format == Mpv.FormatNone) return;
         switch (Marshal.PtrToStringUTF8(p->Name))
         {
             // Pendant une recherche, la position affichée est celle demandée, pas celle de l'image clé.
-            case "time-pos" when !_seeking && !_lastSeekWasFast:
+            case "time-pos" when _fileLoaded && !_starting && !_seeking && !_lastSeekWasFast:
                 MoveTo(Math.Max(0, *(double*)p->Data));
                 break;
             case "container-fps" when *(double*)p->Data is > 1 and < 1000:
                 FrameDuration = 1 / *(double*)p->Data;
+                break;
+            case "paused-for-cache":
+                _buffering = *(int*)p->Data != 0 && _fileLoaded;
+                UpdateWaiting();
                 break;
             case "pause":
                 IsPaused = *(int*)p->Data != 0;
@@ -219,7 +318,7 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
                 break;
             case "eof-reached":
                 _atEnd = *(int*)p->Data != 0;
-                if (_atEnd) Ended?.Invoke();
+                if (_atEnd && _fileLoaded) Ended?.Invoke();
                 break;
         }
     }

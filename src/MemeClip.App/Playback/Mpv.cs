@@ -18,6 +18,7 @@ internal static unsafe partial class Mpv
 
     public const int EventNone = 0;
     public const int EventCommandReply = 5;
+    public const int EventStartFile = 6;
     public const int EventEndFile = 7;
     public const int EventFileLoaded = 8;
     public const int EventPlaybackRestart = 21;

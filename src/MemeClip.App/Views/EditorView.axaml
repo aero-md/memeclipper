@@ -3,7 +3,7 @@
   <Grid RowDefinitions="*,Auto">
     <Grid ColumnDefinitions="*,280">
       <Grid RowDefinitions="*,Auto" Margin="20,4,20,0">
-        <c:VideoStage Frame="{Binding FrameSettings}" MediaWidth="{Binding Preview.Width}" MediaHeight="{Binding Preview.Height}">
+        <c:VideoStage Frame="{Binding FrameSettings}" MediaWidth="{Binding MediaWidth}" MediaHeight="{Binding MediaHeight}">
           <p:VideoView x:Name="Video" />
           <c:CropFrame x:Name="Crop" Frame="{Binding FrameSettings}" HidesOutside="{Binding IsPlayingResult}"
                        BorderBrush="{StaticResource Paper}" OutsideBrush="{StaticResource Ink}"
@@ -11,13 +11,26 @@
         </c:VideoStage>
         <Border Background="{StaticResource Ink}" IsVisible="{Binding PlayerError, Converter={x:Static ObjectConverters.IsNotNull}}">
           <v:ErrorView DataContext="{Binding PlayerError}" MaxWidth="440" VerticalAlignment="Center"
+                       LoginCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).LoginCommand}"
+                       InstallCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).InstallCommand}"
+                       RetryCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).RetryPreviewCommand}"
                        CopyCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).CopyDetailsCommand}" />
+        </Border>
+        <ProgressBar IsIndeterminate="{Binding IsWaiting}" IsVisible="{Binding IsWaiting}" VerticalAlignment="Bottom"
+                     AutomationProperties.Name="Chargement de l'image" />
+        <Border IsVisible="{Binding Stream.IsRunning}" Background="{StaticResource InkRaised}" CornerRadius="6" Padding="20,16"
+                Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Spacing="14">
+            <v:ProgressLine DataContext="{Binding Stream}" />
+            <Button Content="Annuler" Command="{Binding Stream.CancelCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
         </Border>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" Height="52">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
-            <TextBlock Classes="time" Text="{Binding PositionText}" FontSize="17" />
-            <TextBlock Classes="time muted" Text="{Binding DurationText, StringFormat='/ {0}'}" FontSize="13" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+            <c:TimeBox x:Name="PositionBox" Classes="time" Width="112" FontSize="17" Seconds="{Binding Position}" Step="{Binding FrameDuration}"
+                       ToolTip.Tip="Taper un temps pour y aller (1:32:10)" AutomationProperties.Name="Position" />
+            <TextBlock Classes="time muted" Text="{Binding DurationText, StringFormat='/ {0}'}" FontSize="13" VerticalAlignment="Center" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
             <Button Classes="quiet icon" Command="{Binding PreviousFrameCommand}" ToolTip.Tip="Image précédente (Gauche)" AutomationProperties.Name="Image précédente">

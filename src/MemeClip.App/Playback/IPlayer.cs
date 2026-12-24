@@ -1,3 +1,5 @@
+using MemeClip.Core;
+
 namespace MemeClip.App.Playback;
 
 /// <summary>Ce que l'éditeur attend du lecteur. Tout se passe sur le thread de l'interface.</summary>
@@ -8,6 +10,7 @@ public interface IPlayer
     event Action? PositionChanged;
     event Action? PausedChanged;
     event Action? Ended;
+    event Action? WaitingChanged;
 
     double Position { get; }
     bool IsPaused { get; }
@@ -15,7 +18,14 @@ public interface IPlayer
     /// <summary>Durée d'une image, en secondes.</summary>
     double FrameDuration { get; }
 
-    void Load(string path);
+    /// <summary>L'image demandée n'est pas encore là : ouverture, recherche ou tampon vide.</summary>
+    bool IsWaiting { get; }
+
+    /// <summary>Augmente à chaque image arrivée après une ouverture ou une recherche.</summary>
+    int Arrivals { get; }
+
+    /// <summary>Remplace la vidéo en cours, en pause à la position donnée.</summary>
+    void Load(PreviewMedia media, double start);
     void Play();
     void Pause();
     void Step(int direction);

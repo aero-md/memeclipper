@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _fake = FakeOptions.Parse(args);
+        // Essais automatiques : la fenêtre ne prend pas le clavier à celui qui travaille à côté.
+        ShowActivated = !_fake.Background;
         DataContext = _vm = new(AppServices.Create(args), new Desktop(this));
         _vm.PropertyChanged += OnViewModelChanged;
         MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
