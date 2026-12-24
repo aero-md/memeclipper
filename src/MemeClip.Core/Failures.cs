@@ -29,7 +29,7 @@ internal static partial class Failures
         [
             "Sign in to confirm", "need to log in", "login required", "requires authentication", "Private video",
             "members-only", "Join this channel", "not authorized to view", "protected tweet", "protected post", "empty media response",
-            "account is private", "private account", "registered users", "only available for registered", "Use --cookies",
+            "subscriber-only", "Log in for access", "Log into an account", "account is private", "private account", "registered users", "only available for registered", "Use --cookies",
         ]),
         (ClipError.NoVideo,
         [
@@ -40,6 +40,7 @@ internal static partial class Failures
         (ClipError.Network, [MediaRefused]),
         (ClipError.Unavailable,
         [
+            "IP address is blocked", "Video not available",
             "Video unavailable", "This video is unavailable", "has been removed", "is not available", "isn't available", "no longer available",
             "HTTP Error 404", "HTTP Error 410", "HTTP Error 403", "Suspended", "suspended", "No status found",
             "your country", "your region", "account has been terminated", "has been deleted", "does not exist", "DRM protected",
@@ -98,12 +99,15 @@ internal static partial class Failures
         catch (Exception e) { throw new ClipException(ClipError.Internal, Redact(e.Message), e); }
     }
 
-    /// <summary>Les URL de médias sont signées et peuvent porter l'adresse IP ; les cookies ne sortent jamais.</summary>
+    /// <summary>Les adresses de médias sont signées et portent l'IP, dans la requête ou dans le chemin (HLS) : seul l'hôte reste.</summary>
     public static string Redact(string text) =>
-        SecretPattern().Replace(QueryPattern().Replace(text, "$1?…"), "$1…");
+        SecretPattern().Replace(IpPattern().Replace(UrlPattern().Replace(text, "$1/…"), "…"), "$1…");
 
-    [GeneratedRegex(@"(https?://[^\s?'""]+)\?[^\s'""]+")]
-    private static partial Regex QueryPattern();
+    [GeneratedRegex(@"(https?://[^\s/?#'""]+)[/?#][^\s'""]*", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlPattern();
+
+    [GeneratedRegex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){4,7}(?![0-9a-f:])", RegexOptions.IgnoreCase)]
+    private static partial Regex IpPattern();
 
     [GeneratedRegex(@"((?:cookies?:|sessionid|csrftoken|auth_token|ct0|SAPISID|__Secure-\w+)\s*[=:]?\s*)[^\s;][^\r\n]*", RegexOptions.IgnoreCase)]
     private static partial Regex SecretPattern();

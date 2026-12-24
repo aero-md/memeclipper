@@ -22,6 +22,10 @@ public class FailuresTests
     [InlineData("ERROR: Failed to decrypt with DPAPI", ClipError.CookiesUnreadable)]
     [InlineData("ERROR: unable to write data: [Errno 28] No space left on device", ClipError.DiskFull)]
     [InlineData("ERROR: unable to download video data: HTTP Error 403: Forbidden", ClipError.Network)]
+    [InlineData("ERROR: [TikTok] 7: Your IP address is blocked from accessing this post", ClipError.Unavailable)]
+    [InlineData("ERROR: [TikTok] 7: This post may not be comfortable for some audiences. Log in for access. Use --cookies", ClipError.LoginRequired)]
+    [InlineData("ERROR: [twitch:vod] 1: Video 1 does not exist", ClipError.Unavailable)]
+    [InlineData("ERROR: [twitch:vod] You must be logged into an account that has access to this subscriber-only content. Use --cookies", ClipError.LoginRequired)]
     [InlineData("ERROR: ffmpeg exited with code 1", ClipError.Internal)]
     public void Translates_downloader_errors(string stderr, ClipError expected) =>
         Assert.Equal(expected, Failures.FromDownloader("WARNING: login required somewhere\n" + stderr, hasCookies: false).Code);
@@ -37,6 +41,20 @@ public class FailuresTests
         Assert.Contains("googlevideo.com", details);
         Assert.DoesNotContain("1.2.3.4", details);
         Assert.DoesNotContain("hunter2", details);
+    }
+
+    [Theory]
+    [InlineData("https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/ip/2001:0db8:1111:2222:3333:4444:5555:6666/id/1/sig/AAA/index.m3u8")]
+    [InlineData("https://r1.googlevideo.com/videoplayback?ip=2001%3A0db8%3A1111&sig=AAA")]
+    [InlineData("refusé pour 2001:0db8:1111:2222:3333:4444:5555:6666 sig")]
+    [InlineData("refusé pour 81.2.69.142")]
+    public void Details_never_hold_an_address(string text)
+    {
+        var clean = Failures.Redact($"[hls] '{text}' : 403 à 00:01:02.50");
+        Assert.DoesNotContain("0db8", clean);
+        Assert.DoesNotContain("81.2", clean);
+        Assert.DoesNotContain("AAA", clean);
+        Assert.Contains("403 à 00:01:02.50", clean);
     }
 
     [Fact]

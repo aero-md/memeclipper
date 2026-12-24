@@ -17,7 +17,16 @@ public class LinkParserTests
     [InlineData("https://www.instagram.com/some.user/p/Cabc_-12345/", "https://www.instagram.com/p/Cabc_-12345/")]
     [InlineData("https://www.instagram.com/stories/some.user/3141592653589793238/", "https://www.instagram.com/stories/some.user/3141592653589793238/")]
     [InlineData("https://www.instagram.com/stories/some.user", "https://www.instagram.com/stories/some.user/")]
+    [InlineData("https://www.twitch.tv/videos/2967420678?t=1h2m3s", "https://www.twitch.tv/videos/2967420678")]
+    [InlineData("https://m.twitch.tv/videos/2967420678/", "https://www.twitch.tv/videos/2967420678")]
+    [InlineData("https://www.tiktok.com/@some.user_1/video/6742501081818877190?is_from_webapp=1", "https://www.tiktok.com/@some.user_1/video/6742501081818877190")]
+    [InlineData("http://vm.tiktok.com/ZMhdWxvaW", "https://vm.tiktok.com/ZMhdWxvaW/")]
+    [InlineData("https://www.tiktok.com/t/ZTabcdefg/", "https://www.tiktok.com/t/ZTabcdefg/")]
     public void Accepts_supported_links(string input, string expected) => Assert.Equal(expected, LinkParser.Parse(input).Url);
+
+    [Fact]
+    public void Photo_slideshow_has_no_video() => Assert.Equal(ClipError.NoVideo,
+        Assert.Throws<ClipException>(() => LinkParser.Parse("https://www.tiktok.com/@a/photo/6742501081818877190")).Code);
 
     [Theory]
     [InlineData(null)]
@@ -38,6 +47,11 @@ public class LinkParserTests
     [InlineData("https://www.instagram.com/some.user/")]
     [InlineData("https://www.instagram.com/stories/highlights/")]
     [InlineData("https://vimeo.com/1234")]
+    [InlineData("https://www.twitch.tv/gamesdonequick")]
+    [InlineData("https://www.twitch.tv/gamesdonequick/clip/Abc")]
+    [InlineData("https://clips.twitch.tv/Abc")]
+    [InlineData("https://www.tiktok.com/@some.user")]
+    [InlineData("https://vm.tiktok.com.evil.example/ZMhdWxvaW")]
     public void Refuses_everything_else(string? input) =>
         Assert.Equal(ClipError.UnsupportedUrl, Assert.Throws<ClipException>(() => LinkParser.Parse(input)).Code);
 }

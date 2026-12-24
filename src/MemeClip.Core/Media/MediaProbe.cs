@@ -31,14 +31,33 @@ internal sealed record MediaPart(string Path, MediaInfo Info, double Origin, dou
 
 internal sealed class MediaProbe(string ffprobe)
 {
+    private const string InfoEntries =
+        "format=start_time,duration:stream=index,codec_type,channels,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate"
+        + ":stream_disposition=attached_pic:stream_side_data=rotation";
+
     public async Task<MediaInfo> InspectAsync(string path, CancellationToken ct)
     {
         var json = await RunAsync(
-            ["-v", "error", "-show_entries",
-             "format=start_time,duration:stream=index,codec_type,channels,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate"
-             + ":stream_disposition=attached_pic:stream_side_data=rotation",
-             "-of", "json", "-i", path], ct).ConfigureAwait(false);
+            ["-v", "error", "-show_entries", InfoEntries, "-of", "json", "-i", path], ct).ConfigureAwait(false);
         return Parse(json);
+    }
+
+    /// <summary>Ouvre un flux distant et y saute au milieu : un flux qui s'ouvre sans se laisser parcourir ne sert à rien ici.</summary>
+    public async Task<MediaInfo?> InspectRemoteAsync(string url, IReadOnlyDictionary<string, string> headers, TimeSpan duration, CancellationToken ct)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(25));
+        try
+        {
+            var json = await RunAsync(
+                ["-v", "error", "-rw_timeout", "10000000", "-headers", string.Concat(headers.Select(h => $"{h.Key}: {h.Value}\r\n")),
+                 "-read_intervals", string.Create(CultureInfo.InvariantCulture, $"{duration.TotalSeconds / 2:0}%+#20"),
+                 "-show_entries", InfoEntries + ":packet=pts_time", "-of", "json", "-i", url], limit.Token).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("packets", out var packets) && packets.GetArrayLength() > 0 ? Parse(json) : null;
+        }
+        catch (ClipException e) when (e.Code == ClipError.Internal) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
     /// <param name="keepsSourceTime">true si les horodatages du fichier sont ceux de la source (extrait), false s'il repart de zéro.</param>

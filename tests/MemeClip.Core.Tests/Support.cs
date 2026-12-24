@@ -58,8 +58,13 @@ internal sealed class LocalDownloader(string file) : IDownloader
 
     public Task<IReadOnlyList<SourceVideo>> ReadAsync(ParsedLink link, WorkFolder folder, CancellationToken ct) => throw new NotSupportedException();
 
-    public Task<string> FetchPreviewAsync(SourceVideo source, WorkFolder folder, Action<double, string?> progress, CancellationToken ct) =>
-        FetchWholeAsync(source, null, true, folder, progress, ct);
+    public RemoteCandidate? Remote { get; init; }
+    public int PreviewHeight { get; private set; }
+
+    public Task<RemoteCandidate?> FindRemoteAsync(SourceVideo source, WorkFolder folder, CancellationToken ct) => Task.FromResult(Remote);
+
+    public Task<string> FetchPreviewAsync(SourceVideo source, int maxHeight, WorkFolder folder, Action<double, string?> progress, CancellationToken ct) =>
+        FetchWholeAsync(source, PreviewHeight = maxHeight, true, folder, progress, ct);
 
     public Task<string> FetchWholeAsync(SourceVideo source, int? height, bool sound, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
@@ -70,7 +75,7 @@ internal sealed class LocalDownloader(string file) : IDownloader
         return Task.FromResult(copy);
     }
 
-    public async Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound,
+    public async Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound, bool preferHls,
         WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         SectionCalls++;

@@ -12,10 +12,13 @@ public sealed class ClipEngine : IClipEngine
     private const string TemporaryPrefix = ".memeclip-";
     private const double DownloadShare = 0.5;
     private const double EncodeShare = 0.97;
+    private static readonly TimeSpan RemoteThreshold = TimeSpan.FromMinutes(20);
     private static readonly TimeSpan WholeFallbackLimit = TimeSpan.FromMinutes(30);
 
     private readonly IToolLocator? _tools;
     private readonly string _cacheFolder;
+    private readonly long _previewCacheBytes;
+    private readonly ShortLinkResolver _shortLinks;
     private readonly PreviewCache _previews;
     private readonly Func<ToolPaths, CookieSource, IDownloader> _createDownloader;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _preparing = new();
@@ -24,10 +27,12 @@ public sealed class ClipEngine : IClipEngine
     public ClipEngine(IToolchain toolchain) : this(toolchain, AppFolders.Cache) { }
 
     internal ClipEngine(IToolchain toolchain, string cacheFolder, Func<ToolPaths, CookieSource, IDownloader>? createDownloader = null,
-        long previewCacheBytes = PreviewCacheBytes)
+        long previewCacheBytes = PreviewCacheBytes, ShortLinkResolver? shortLinks = null)
     {
         _tools = toolchain as IToolLocator;
         _cacheFolder = cacheFolder;
+        _previewCacheBytes = previewCacheBytes;
+        _shortLinks = shortLinks ?? ShortLinkResolver.Default;
         _previews = new(Path.Combine(cacheFolder, "previews"), previewCacheBytes);
         _createDownloader = createDownloader ?? ((tools, cookies) => new Downloader(tools, cookies, cacheFolder));
     }
@@ -46,6 +51,7 @@ public sealed class ClipEngine : IClipEngine
     public Task<IReadOnlyList<SourceVideo>> ResolveAsync(string url, CancellationToken ct) => Failures.GuardAsync(async () =>
     {
         var link = LinkParser.Parse(url);
+        if (link.IsShort) link = await _shortLinks.ResolveAsync(link, ct).ConfigureAwait(false);
         var downloader = _createDownloader(await LocateAsync(ct).ConfigureAwait(false), Cookies);
         await using var folder = CreateWorkFolder();
         return await downloader.ReadAsync(link, folder, ct).ConfigureAwait(false);
@@ -67,11 +73,20 @@ public sealed class ClipEngine : IClipEngine
             }
             var tools = await LocateAsync(ct).ConfigureAwait(false);
             await using var folder = CreateWorkFolder();
+            var downloader = _createDownloader(tools, Cookies);
+            var probe = new MediaProbe(tools.FFprobe);
             reporter.Report(WorkStage.Downloading, null);
-            var file = await _createDownloader(tools, Cookies)
-                .FetchPreviewAsync(source, folder, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
+            if (allowRemote && source.Duration > RemoteThreshold
+                && await OpenRemoteAsync(source, downloader, probe, folder, ct).ConfigureAwait(false) is { } remote)
+            {
+                reporter.Report(WorkStage.Finalizing, 1);
+                return remote;
+            }
+            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder.Path))!).AvailableFreeSpace;
+            var file = await downloader
+                .FetchPreviewAsync(source, PreviewBudget.ChooseHeight(source.Duration, _previewCacheBytes, free), folder, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
             reporter.Report(WorkStage.Finalizing, EncodeShare);
-            var info = await new MediaProbe(tools.FFprobe).InspectAsync(file, ct).ConfigureAwait(false);
+            var info = await probe.InspectAsync(file, ct).ConfigureAwait(false);
             if (!info.HasVideo) throw new ClipException(ClipError.NoVideo);
             ct.ThrowIfCancellationRequested();
             var media = _previews.Store(source.Id, file, info);
@@ -80,6 +95,19 @@ public sealed class ClipEngine : IClipEngine
         }
         finally { gate.Release(); }
     }, ct);
+
+    private static async Task<PreviewMedia?> OpenRemoteAsync(SourceVideo source, IDownloader downloader, MediaProbe probe, WorkFolder folder, CancellationToken ct)
+    {
+        if (await downloader.FindRemoteAsync(source, folder, ct).ConfigureAwait(false) is not { } found) return null;
+        var headers = found.Stream.Headers;
+        var picture = probe.InspectRemoteAsync(found.VideoUrl, headers, source.Duration, ct);
+        var sound = found.Stream.AudioUrl is { } audio ? probe.InspectRemoteAsync(audio, headers, source.Duration, ct) : picture;
+        await Task.WhenAll(picture, sound).ConfigureAwait(false);
+        if (await picture.ConfigureAwait(false) is not { HasVideo: true, Duration: > 0 } info || await sound.ConfigureAwait(false) is not { } track
+            || found.Stream.AudioUrl is not null && !track.HasAudio) return null;
+        return new(found.VideoUrl, TimeSpan.FromSeconds(info.Duration),
+            (int)Math.Round(info.DisplayWidth), (int)Math.Round(info.DisplayHeight), track.HasAudio, found.Stream);
+    }
 
     public Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct) => Failures.GuardAsync(async () =>
     {
@@ -136,7 +164,8 @@ public sealed class ClipEngine : IClipEngine
                 ClipException failure;
                 try
                 {
-                    var files = await downloader.FetchSectionsAsync(source, windows, height, sound, folder, progress, ct).ConfigureAwait(false);
+                    var files = await downloader.FetchSectionsAsync(source, windows, height, sound,
+                        preferHls: source.Platform == SourcePlatform.YouTube && attempt == 0, folder, progress, ct).ConfigureAwait(false);
                     var parts = await Task.WhenAll(files.Select(f => probe.InspectPartAsync(f, keepsSourceTime: true, ct))).ConfigureAwait(false);
                     var wrong = windows.Zip(parts).Where(p => !Covers(p.Second, p.First, request)).ToList();
                     if (wrong.Count == 0) return parts;

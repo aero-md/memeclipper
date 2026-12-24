@@ -11,13 +11,18 @@ internal interface IDownloader
 {
     Task<IReadOnlyList<SourceVideo>> ReadAsync(ParsedLink link, WorkFolder folder, CancellationToken ct);
 
-    Task<string> FetchPreviewAsync(SourceVideo source, WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
+    /// <summary>Flux lisible à distance, ou null si la plateforme n'en propose pas.</summary>
+    Task<RemoteCandidate?> FindRemoteAsync(SourceVideo source, WorkFolder folder, CancellationToken ct);
+
+    /// <summary>Copie légère. maxHeight descend sous 480 quand la vidéo est très longue.</summary>
+    Task<string> FetchPreviewAsync(SourceVideo source, int maxHeight, WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
 
     /// <summary>Vidéo entière, horodatée à partir de zéro.</summary>
     Task<string> FetchWholeAsync(SourceVideo source, int? height, bool sound, WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
 
     /// <summary>Un fichier par fenêtre, dans l'ordre, qui garde les horodatages de la source.</summary>
-    Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound,
+    /// <param name="preferHls">YouTube refuse souvent ses adresses https à ffmpeg, jamais son HLS.</param>
+    Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound, bool preferHls,
         WorkFolder folder, Action<double, string?> progress, CancellationToken ct);
 }
 
@@ -41,12 +46,30 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         }
     }
 
-    public Task<string> FetchPreviewAsync(SourceVideo source, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
+    public async Task<RemoteCandidate?> FindRemoteAsync(SourceVideo source, WorkFolder folder, CancellationToken ct)
+    {
+        const string hls = "[protocol^=m3u8]";
+        var format = source.Platform switch
+        {
+            SourcePlatform.YouTube => $"bv{hls}+ba{hls}/b{hls}",
+            SourcePlatform.Twitch => $"b{hls}",
+            SourcePlatform.Twitter => "b[protocol=https]",
+            _ => null,
+        };
+        if (format is null) return null;
+        var result = await RunAsync(["-J", "-f", format, "-S", "vcodec:h264,res:480,fps:30,lang", .. Selection(source)],
+            source.Url, folder, null, null, ct).ConfigureAwait(false);
+        if (result.Output.Split('\n').FirstOrDefault(l => l.StartsWith('{')) is { } json) return RemoteReader.Read(json);
+        var failure = Failure(result);
+        return failure.Code is ClipError.NoVideo or ClipError.Internal ? null : throw failure;
+    }
+
+    public Task<string> FetchPreviewAsync(SourceVideo source, int maxHeight, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         // X annonce le codec de ses flux HLS mais pas de ses MP4 directs, pourtant en H.264 et bien plus simples.
         var sort = source.Platform == SourcePlatform.Twitter
-            ? "proto:https,res:480"
-            : "vcodec:h264,res:480,+hdr,proto,lang,acodec:aac";
+            ? string.Create(CultureInfo.InvariantCulture, $"proto:https,res:{maxHeight}")
+            : string.Create(CultureInfo.InvariantCulture, $"vcodec:h264,res:{maxHeight},fps:30,+hdr,proto,lang,acodec:aac");
         return WholeAsync(source, ["-f", "bv*+ba/b/bv*", "-S", sort, "--merge-output-format", "mp4/mkv"], folder, progress, ct);
     }
 
@@ -72,7 +95,7 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
     {
         var name = "whole" + Guid.NewGuid().ToString("N")[..8];
         var result = await RunAsync(
-            [.. options, "--newline", "--progress", "--progress-template",
+            [.. options, "--concurrent-fragments", "8", "--newline", "--progress", "--progress-template",
              $"download:{ProgressMark}%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(info.vcodec)s|%(info.acodec)s",
              .. Selection(source), "-o", name + ".%(ext)s"],
             source.Url, folder, line => ReportBytes(line, progress), null, ct).ConfigureAwait(false);
@@ -80,14 +103,14 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         return FindFile(folder, name) ?? throw Failure(result, ClipError.Unavailable);
     }
 
-    public async Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound,
+    public async Task<IReadOnlyList<string>> FetchSectionsAsync(SourceVideo source, IReadOnlyList<FetchWindow> windows, int? height, bool sound, bool preferHls,
         WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         var name = "part" + Guid.NewGuid().ToString("N")[..8] + "-";
         // -copyts garde l'heure de la source : c'est ce qui rend la coupe vérifiable. Matroska la conserve telle quelle.
         List<string> options =
         [
-            .. BestFormat(height, sound), "--merge-output-format", "mkv", "--fixup", "never",
+            .. BestFormat(height, sound, preferHls), "--merge-output-format", "mkv", "--fixup", "never",
             "--downloader-args", "ffmpeg_i:-rw_timeout 30000000",
             "--downloader-args", "ffmpeg_o:-copyts -start_at_zero -f matroska",
             .. Selection(source), "-o", name + "%(section_start)d.%(ext)s",
@@ -118,13 +141,13 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         return [.. windows.Select(w => FindFile(folder, name + w.Start.ToString(CultureInfo.InvariantCulture)) ?? throw Failure(result))];
     }
 
-    private static string[] BestFormat(int? height, bool sound)
+    private static string[] BestFormat(int? height, bool sound, bool preferHls = false)
     {
         var limit = height is { } h ? string.Create(CultureInfo.InvariantCulture, $"[height<={h}]") : "";
         var format = sound
             ? $"bv*{limit}+ba/b{limit}/bv*{limit}/bv*+ba/b/bv*"
             : $"bv{limit}/bv*{limit}/bv/bv*/b";
-        return ["-f", format, "-S", "res,+hdr,fps,proto,lang,channels:2"];
+        return ["-f", format, "-S", preferHls ? "res,+hdr,fps,proto:m3u8_native,lang,channels:2" : "res,+hdr,fps,proto,lang,channels:2"];
     }
 
     private static string[] Selection(SourceVideo source)
@@ -140,7 +163,7 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         List<string> arguments =
         [
             "--ignore-config", "--no-plugin-dirs", "--no-update", "--encoding", "utf-8", "--color", "never",
-            "--no-playlist", "--use-extractors", "youtube.*,twitter.*,instagram.*",
+            "--no-playlist", "--use-extractors", "youtube.*,twitter.*,instagram.*,tiktok,twitch:vod",
             "--ffmpeg-location", Path.GetDirectoryName(tools.FFmpeg)!, "--js-runtimes", "deno:" + tools.Deno,
             "--cache-dir", Path.Combine(cacheFolder, "yt-dlp"),
             "--socket-timeout", "20", "--retries", "3", "--extractor-retries", "2",
