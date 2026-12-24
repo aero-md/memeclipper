@@ -1,0 +1,58 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using MemeClip.App.Editing;
+using MemeClip.App.Services;
+using MemeClip.Core;
+
+namespace MemeClip.App.ViewModels;
+
+public sealed partial class ExportViewModel(
+    IClipEngine engine, Desktop desktop, ExportRequest request, Action close, Action login, Action install) : ObservableObject
+{
+    public Operation Operation { get; } = new();
+    public string FileName { get; } = Path.GetFileName(request.OutputPath);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDone), nameof(Summary))]
+    public partial ExportResult? Result { get; private set; }
+
+    [ObservableProperty] public partial string CopyLabel { get; private set; } = "Copier le fichier";
+
+    public bool IsDone => Result is not null;
+
+    public string Summary => Result is not { } r ? "" :
+        $"{r.Width} × {r.Height}   {TimeText.Precise(r.Duration.TotalSeconds)}   {SizeText(r.SizeBytes)}";
+
+    [RelayCommand]
+    public async Task StartAsync()
+    {
+        ExportResult? result = null;
+        if (await Operation.RunAsync("Préparation", async (p, ct) => result = await engine.ExportAsync(request, p, ct))) Result = result;
+        else if (Operation.Error is null) close();
+    }
+
+    [RelayCommand]
+    private void OpenFolder() => Desktop.ShowInFolder(Result!.Path);
+
+    [RelayCommand]
+    private async Task CopyFileAsync()
+    {
+        var copied = false;
+        // Le presse-papiers est partagé : une autre appli peut le tenir à cet instant.
+        try { copied = await desktop.CopyFileAsync(Result!.Path); }
+        catch (Exception) { }
+        CopyLabel = copied ? "Copié, colle-le dans Discord" : "Copie impossible, réessaie";
+    }
+
+    [RelayCommand] private Task CopyDetailsAsync() => desktop.CopyTextAsync(Operation.Error?.Details ?? "");
+    [RelayCommand] private void Login() => login();
+    [RelayCommand] private void Install() => install();
+
+    [RelayCommand]
+    public void Close()
+    {
+        if (!Operation.IsRunning) close();
+    }
+
+    private static string SizeText(long bytes) => bytes < 1_000_000 ? $"{Math.Max(1, bytes / 1000)} ko" : $"{bytes / 1e6:0.0} Mo";
+}

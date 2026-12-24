@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClip.App.Controls" xmlns:vm="using:MemeClip.App.ViewModels" xmlns:v="using:MemeClip.App.Views" xmlns:p="using:MemeClip.App.Playback"
+             x:Class="MemeClip.App.Views.EditorView" x:DataType="vm:EditorViewModel" Focusable="True">
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="*,280">
+      <Grid RowDefinitions="*,Auto" Margin="20,4,20,0">
+        <c:VideoStage Frame="{Binding FrameSettings}" MediaWidth="{Binding Preview.Width}" MediaHeight="{Binding Preview.Height}">
+          <p:VideoView x:Name="Video" />
+          <c:CropFrame x:Name="Crop" Frame="{Binding FrameSettings}" HidesOutside="{Binding IsPlayingResult}"
+                       BorderBrush="{StaticResource Paper}" OutsideBrush="{StaticResource Ink}"
+                       AutomationProperties.Name="Cadre de l'image, à déplacer avec les flèches" />
+        </c:VideoStage>
+        <Border Background="{StaticResource Ink}" IsVisible="{Binding PlayerError, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <v:ErrorView DataContext="{Binding PlayerError}" MaxWidth="440" VerticalAlignment="Center"
+                       CopyCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).CopyDetailsCommand}" />
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" Height="52">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+            <TextBlock Classes="time" Text="{Binding PositionText}" FontSize="17" />
+            <TextBlock Classes="time muted" Text="{Binding DurationText, StringFormat='/ {0}'}" FontSize="13" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button Classes="quiet icon" Command="{Binding PreviousFrameCommand}" ToolTip.Tip="Image précédente (Gauche)" AutomationProperties.Name="Image précédente">
+              <c:Icon Data="{StaticResource Icon.PreviousFrame}" />
+            </Button>
+            <Button Classes="icon" Width="48" Command="{Binding TogglePlayCommand}" ToolTip.Tip="Lire ou mettre en pause (Espace)" AutomationProperties.Name="Lire ou mettre en pause">
+              <Panel>
+                <c:Icon Data="{StaticResource Icon.Play}" Filled="True" IsVisible="{Binding !IsPlaying}" />
+                <c:Icon Data="{StaticResource Icon.Pause}" Filled="True" IsVisible="{Binding IsPlaying}" />
+              </Panel>
+            </Button>
+            <Button Classes="quiet icon" Command="{Binding NextFrameCommand}" ToolTip.Tip="Image suivante (Droite)" AutomationProperties.Name="Image suivante">
+              <c:Icon Data="{StaticResource Icon.NextFrame}" />
+            </Button>
+          </StackPanel>
+          <Button Grid.Column="2" Classes="quiet" Command="{Binding TogglePlayResultCommand}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                  ToolTip.Tip="Enchaîne seulement les passages gardés (R)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource Icon.Result}" />
+              <TextBlock Text="Lire le résultat" IsVisible="{Binding !IsPlayingResult}" />
+              <TextBlock Text="Arrêter" IsVisible="{Binding IsPlayingResult}" />
+            </StackPanel>
+          </Button>
+        </Grid>
+      </Grid>
+
+      <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="0,4,16,0">
+        <ScrollViewer>
+          <StackPanel Spacing="16" Margin="0,0,4,8">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="heading" Text="Format" />
+              <ListBox Classes="segments" ItemsSource="{Binding Aspects}" SelectedItem="{Binding Aspect}" AutomationProperties.Name="Format">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:AspectChoice"><Setter Property="AutomationProperties.Name" Value="{Binding Label}" /></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="vm:AspectChoice">
+                    <StackPanel Height="50" Spacing="4">
+                      <c:Icon Data="{Binding Icon}" Width="20" Height="20" Margin="0,5,0,0" />
+                      <TextBlock Text="{Binding Label}" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <ListBox Classes="segments" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" IsEnabled="{Binding HasFormat}"
+                       DisplayMemberBinding="{Binding Label, DataType=vm:ModeChoice}" AutomationProperties.Name="Adapter l'image" />
+              <TextBlock Classes="note" Text="{Binding FormatHint}" />
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="heading" Text="Qualité" />
+                <TextBlock Grid.Column="1" Classes="time muted" Text="{Binding OutputSizeText}" VerticalAlignment="Center" ToolTip.Tip="Taille du clip exporté" />
+              </Grid>
+              <ListBox Classes="segments qualities" ItemsSource="{Binding Qualities}" SelectedItem="{Binding Quality}"
+                       DisplayMemberBinding="{Binding Label, DataType=vm:QualityChoice}" AutomationProperties.Name="Qualité">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:QualityChoice"><Setter Property="IsEnabled" Value="{Binding IsEnabled}" /></Style>
+                </ListBox.Styles>
+              </ListBox>
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="heading" Text="Son" />
+                <TextBlock Grid.Column="1" Classes="time muted" Text="{Binding VolumeText}" VerticalAlignment="Center" />
+              </Grid>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsEnabled="{Binding HasAudio}">
+                <Button Classes="quiet icon" Margin="-8,0,0,0" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Couper le son (M)" AutomationProperties.Name="Couper le son">
+                  <Panel>
+                    <c:Icon Data="{StaticResource Icon.Sound}" IsVisible="{Binding !IsMuted}" />
+                    <c:Icon Data="{StaticResource Icon.Muted}" IsVisible="{Binding IsMuted}" />
+                  </Panel>
+                </Button>
+                <Slider Grid.Column="1" Minimum="0" Maximum="300" SmallChange="5" LargeChange="25" Value="{Binding VolumePercent}" AutomationProperties.Name="Volume" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="1" Spacing="8" Margin="0,8,4,8">
+          <Button Classes="primary" HorizontalAlignment="Stretch" MinHeight="42" Command="{Binding ExportCommand}" ToolTip.Tip="Ctrl+E">
+            <TextBlock Text="Exporter" FontSize="14" />
+          </Button>
+          <TextBlock Classes="note" Text="N'utilise pas le contenu d'autrui sans son accord. Tu es responsable de ce que tu publies." />
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <Border Grid.Row="1" Background="{StaticResource InkRaised}" Padding="20,12,20,10">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+        <c:Timeline x:Name="Frieze" Height="98" Cuts="{Binding Cuts}" Position="{Binding Position}" Follows="{Binding IsPlaying}"
+                    FrameDuration="{Binding FrameDuration}" FontFamily="{StaticResource DisplayFont}"
+                    Accent="{StaticResource Accent}" Rail="{StaticResource InkField}" Tick="{StaticResource Tick}"
+                    Label="{StaticResource Muted}" Head="{StaticResource Paper}" Ink="{StaticResource OnAccent}"
+                    AutomationProperties.Name="Frise de la vidéo" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSelection}">
+              <c:TimeBox Classes="time" x:Name="StartBox" Seconds="{Binding SelectedStart}" Step="{Binding FrameDuration}" ToolTip.Tip="Début du passage" AutomationProperties.Name="Début du passage" />
+              <TextBlock Text="à" Classes="muted" VerticalAlignment="Center" />
+              <c:TimeBox Classes="time" x:Name="EndBox" Seconds="{Binding SelectedEnd}" Step="{Binding FrameDuration}" ToolTip.Tip="Fin du passage" AutomationProperties.Name="Fin du passage" />
+              <Button Classes="quiet" Padding="10,0" Content="Début ici" Command="{Binding MarkStartCommand}" ToolTip.Tip="Placer le début sur l'image affichée (I)" />
+              <Button Classes="quiet" Padding="10,0" Content="Fin ici" Command="{Binding MarkEndCommand}" ToolTip.Tip="Placer la fin après l'image affichée (O)" />
+            </StackPanel>
+            <Button Classes="quiet" Padding="10,0" Command="{Binding AddCutCommand}" ToolTip.Tip="Ajouter un passage à la tête de lecture (N)">
+              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{StaticResource Icon.Plus}" /><TextBlock Text="Ajouter" /></StackPanel>
+            </Button>
+            <Button Classes="quiet icon" Command="{Binding RemoveCutCommand}" ToolTip.Tip="Supprimer le passage (Suppr)" AutomationProperties.Name="Supprimer le passage">
+              <c:Icon Data="{StaticResource Icon.Trash}" />
+            </Button>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+            <TextBlock Text="Durée du clip" Classes="muted" VerticalAlignment="Center" />
+            <TextBlock Classes="time" Text="{Binding TotalText}" FontSize="17" VerticalAlignment="Center" Margin="8,2,16,0" />
+            <Button Classes="quiet icon" Click="ZoomOut" ToolTip.Tip="Dézoomer (-)" AutomationProperties.Name="Dézoomer"><c:Icon Data="{StaticResource Icon.Minus}" /></Button>
+            <Button Classes="quiet icon" Click="ZoomIn" ToolTip.Tip="Zoomer (+, ou la molette)" AutomationProperties.Name="Zoomer"><c:Icon Data="{StaticResource Icon.Plus}" /></Button>
+            <Button Classes="quiet icon" Click="ShowSelection" ToolTip.Tip="Cadrer le passage" AutomationProperties.Name="Cadrer le passage"><c:Icon Data="{StaticResource Icon.FitSelection}" /></Button>
+            <Button Classes="quiet icon" Click="ShowAll" ToolTip.Tip="Voir toute la vidéo" AutomationProperties.Name="Voir toute la vidéo"><c:Icon Data="{StaticResource Icon.FitAll}" /></Button>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

@@ -1,28 +1,91 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
+using MemeClip.App.Fake;
+using MemeClip.App.Services;
+using MemeClip.App.ViewModels;
 
 namespace MemeClip.App;
 
-// Proto : valide mpv + superposition. À remplacer par la vraie interface.
 public partial class MainWindow : Window
 {
+    private readonly MainViewModel _vm;
+    private readonly FakeOptions _fake;
+    private bool _readyToClose;
+    private bool _closing;
+
     public MainWindow() : this([]) { }
 
     public MainWindow(string[] args)
     {
         InitializeComponent();
-        if (args.Length == 0) return;
-        Video.Load(args[0]);
-        Video.Set("mute", "yes");
-        Video.Set("pause", "no");
-        var log = args.Length > 1 ? args[1] : null;
-        var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        t.Tick += (_, _) =>
-        {
-            if (log is not null)
-                File.AppendAllText(log, $"pos={Video.GetDouble("time-pos"):0.00} dur={Video.GetDouble("duration"):0.00} hwdec={Video.Get("hwdec-current")} drops={Video.Get("frame-drop-count")}\n");
-        };
-        t.Start();
-        Seek.PropertyChanged += (_, e) => { if (e.Property == Slider.ValueProperty) Video.Seek(Seek.Value, false); };
+        _fake = FakeOptions.Parse(args);
+        DataContext = _vm = new(AppServices.Create(args), new Desktop(this));
+        _vm.PropertyChanged += OnViewModelChanged;
+        MinimizeButton.Click += (_, _) => WindowState = WindowState.Minimized;
+        MaximizeButton.Click += (_, _) => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        CloseButton.Click += (_, _) => Close();
+    }
+
+    protected override async void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        FitToScreen();
+        if (_fake.Dpi is { } dpi) DpiSimulator.Apply(this, dpi);
+        await _vm.StartAsync();
+    }
+
+    /// <summary>Sur un petit écran ou à 200 %, la taille par défaut peut dépasser le bureau.</summary>
+    private void FitToScreen()
+    {
+        if (Screens.ScreenFromWindow(this) is not { } screen) return;
+        var area = screen.WorkingArea.Size.ToSize(screen.Scaling);
+        if (Width <= area.Width && Height <= area.Height) return;
+        (MinWidth, MinHeight) = (Math.Min(MinWidth, area.Width), Math.Min(MinHeight, area.Height));
+        (Width, Height) = (Math.Min(Width, area.Width), Math.Min(Height, area.Height));
+        Position = screen.WorkingArea.Position;
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        // Le panneau ouvert prend le focus, puis le rend à l'écran en se fermant.
+        if (e.PropertyName is nameof(MainViewModel.Overlay) or nameof(MainViewModel.Page))
+            Dispatcher.UIThread.Post(FocusContent, DispatcherPriority.Loaded);
+    }
+
+    private void FocusContent()
+    {
+        if (_closing) return;
+        var host = _vm.Overlay is null ? PageHost : OverlayHost;
+        if (host.Presenter?.Child is IInputElement view) view.Focus();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && MaximizeIcon is not null)
+            MaximizeIcon.Data = (Geometry?)this.FindResource(WindowState == WindowState.Maximized ? "Icon.Restore" : "Icon.Maximize");
+        if (change.Property == OffScreenMarginProperty && Root is not null) Root.Margin = OffScreenMargin;
+    }
+
+    /// <summary>La fenêtre disparaît tout de suite ; le moteur finit de s'arrêter derrière.</summary>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_readyToClose) return;
+        e.Cancel = true;
+        if (_closing) return;
+        _closing = true;
+        // Retire l'éditeur pendant que la fenêtre est vivante : le lecteur se libère avec son contexte graphique.
+        var stopped = _vm.CloseAsync();
+        UpdateLayout();
+        Hide();
+        await stopped;
+        _readyToClose = true;
+        // Hors de l'événement en cours, même si tout s'est arrêté sans attendre.
+        Dispatcher.UIThread.Post(Close);
     }
 }

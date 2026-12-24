@@ -1,0 +1,131 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Encre bleutée, papier chaud, et le jaune du crayon gras qui marquait les coupes sur la pellicule. -->
+  <SolidColorBrush x:Key="Ink" Color="#15171C" />
+  <SolidColorBrush x:Key="InkRaised" Color="#1C1F26" />
+  <SolidColorBrush x:Key="InkField" Color="#272B34" />
+  <SolidColorBrush x:Key="InkHover" Color="#323743" />
+  <SolidColorBrush x:Key="Line" Color="#2B2F39" />
+  <SolidColorBrush x:Key="Tick" Color="#5A606D" />
+  <SolidColorBrush x:Key="Paper" Color="#ECE9E1" />
+  <SolidColorBrush x:Key="Muted" Color="#A3A7B1" />
+  <SolidColorBrush x:Key="Accent" Color="#F5C84B" />
+  <SolidColorBrush x:Key="AccentHover" Color="#FFD96B" />
+  <SolidColorBrush x:Key="OnAccent" Color="#1B1704" />
+  <SolidColorBrush x:Key="Scrim" Color="#B80C0D10" />
+
+  <!-- Présentes sur Windows 10 et 11 : rien à embarquer. Bahnschrift a des chiffres de largeur fixe. -->
+  <FontFamily x:Key="TextFont">Segoe UI</FontFamily>
+  <FontFamily x:Key="DisplayFont">Bahnschrift, Segoe UI</FontFamily>
+
+  <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#ECE9E1" />
+  <SolidColorBrush x:Key="SystemControlFocusVisualSecondaryBrush" Color="#15171C" />
+
+  <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+    <Setter Property="Background" Value="{StaticResource InkField}" />
+    <Setter Property="Foreground" Value="{StaticResource Paper}" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="MinHeight" Value="34" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <ContentPresenter x:Name="PART_ContentPresenter"
+                          Background="{TemplateBinding Background}"
+                          Foreground="{TemplateBinding Foreground}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{TemplateBinding CornerRadius}"
+                          Padding="{TemplateBinding Padding}"
+                          Content="{TemplateBinding Content}"
+                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource InkHover}" /></Style>
+    <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource Line}" /></Style>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.4" /></Style>
+
+    <Style Selector="^.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource OnAccent}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource AccentHover}" /></Style>
+      <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource Accent}" /></Style>
+    </Style>
+
+    <Style Selector="^.quiet">
+      <Setter Property="Background" Value="Transparent" />
+      <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource InkField}" /></Style>
+      <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource InkHover}" /></Style>
+    </Style>
+
+    <Style Selector="^.icon">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+    </Style>
+
+    <Style Selector="^.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinHeight" Value="24" />
+      <Style Selector="^:pointerover"><Setter Property="Foreground" Value="{StaticResource Paper}" /></Style>
+    </Style>
+
+    <Style Selector="^.caption">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Focusable" Value="False" />
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{StaticResource InkField}" />
+        <Setter Property="Foreground" Value="{StaticResource Paper}" />
+      </Style>
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type Slider}" TargetType="Slider">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid Background="Transparent">
+          <Border Height="4" CornerRadius="2" Background="{StaticResource InkHover}" VerticalAlignment="Center" />
+          <Track x:Name="PART_Track" Orientation="Horizontal"
+                 Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                 Value="{TemplateBinding Value, Mode=TwoWay}">
+            <Track.DecreaseButton>
+              <RepeatButton x:Name="PART_DecreaseButton" Focusable="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <RepeatButton.Template>
+                  <ControlTemplate>
+                    <Border Background="Transparent">
+                      <Border Height="4" CornerRadius="2" Background="{StaticResource Paper}" VerticalAlignment="Center" />
+                    </Border>
+                  </ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.DecreaseButton>
+            <Track.IncreaseButton>
+              <RepeatButton x:Name="PART_IncreaseButton" Focusable="False" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                <RepeatButton.Template>
+                  <ControlTemplate><Border Background="Transparent" /></ControlTemplate>
+                </RepeatButton.Template>
+              </RepeatButton>
+            </Track.IncreaseButton>
+            <Thumb x:Name="thumb" Width="14" Height="14">
+              <Thumb.Template>
+                <ControlTemplate><Ellipse Fill="{StaticResource Paper}" /></ControlTemplate>
+              </Thumb.Template>
+            </Thumb>
+          </Track>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.35" /></Style>
+  </ControlTheme>
+</ResourceDictionary>

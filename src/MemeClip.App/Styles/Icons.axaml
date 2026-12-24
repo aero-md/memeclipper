@@ -1,0 +1,24 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Grille de 16, au trait sauf mention « plein » (Filled) à l'usage. -->
+  <StreamGeometry x:Key="Icon.Play">M4.5,2.5 L13.5,8 L4.5,13.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Pause">M4,3 H6.8 V13 H4 Z M9.2,3 H12 V13 H9.2 Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.PreviousFrame">M12,3.5 L7,8 L12,12.5 M3.5,3.5 V12.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.NextFrame">M4,3.5 L9,8 L4,12.5 M12.5,3.5 V12.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Result">M4,2.5 H1.8 V13.5 H4 M12,2.5 H14.2 V13.5 H12 M6,5 L11,8 L6,11 Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Plus">M8,3 V13 M3,8 H13</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Minus">M3,8 H13</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Trash">M2.8,4.5 H13.2 M6,4.5 V2.5 H10 V4.5 M4.2,4.5 L4.9,13.5 H11.1 L11.8,4.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Sound">M2,6 H4.5 L8,3 V13 L4.5,10 H2 Z M10.5,5.8 A3.2,3.2 0 0 1 10.5,10.2 M12.4,4 A5.8,5.8 0 0 1 12.4,12</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Muted">M2,6 H4.5 L8,3 V13 L4.5,10 H2 Z M10.7,6 L14.5,10 M14.5,6 L10.7,10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Settings">M2,5 H8 M12,5 H14 M12,5 A2,2 0 1 1 8,5 A2,2 0 1 1 12,5 M2,11 H4 M8,11 H14 M8,11 A2,2 0 1 1 4,11 A2,2 0 1 1 8,11</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Back">M9.8,3 L4.8,8 L9.8,13</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Folder">M2,12.8 V3.8 H6.4 L8,5.6 H14 V12.8 Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Copy">M5.5,5.5 H13.5 V13.5 H5.5 Z M10.5,5.5 V2.5 H2.5 V10.5 H5.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.FitAll">M2,3.5 V12.5 M14,3.5 V12.5 M4.5,8 H11.5 M6.3,6 L4.3,8 L6.3,10 M9.7,6 L11.7,8 L9.7,10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.FitSelection">M5,3.5 H3 V12.5 H5 M11,3.5 H13 V12.5 H11 M6,8 H10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Minimize">M4,8.5 H12</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Maximize">M4,4 H12 V12 H4 Z</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Restore">M4,6 H10 V12 H4 Z M6.5,6 V3.8 H12.2 V9.5 H10</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Close">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Mark">M5,2 H1.5 V14 H5 M11,2 H14.5 V14 H11 M6,4.8 L11,8 L6,11.2 Z</StreamGeometry>
+</ResourceDictionary>
