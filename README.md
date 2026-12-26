@@ -4,6 +4,9 @@ Appli Windows native pour garder les meilleurs moments d'une vidéo YouTube, X/T
 
 - Un ou plusieurs passages, assemblés dans un seul MP4
 - Original, 16:9, 9:16, 1:1 ou 4:5, recadré ou étiré
+- Légende en haut et/ou en bas, sur bande noire ou blanche, au texte ajusté tout seul
+- Export MP4 ou GIF (gifski ou ffmpeg), avec rendu en direct et comparaison des deux
+- Sans passage choisi, toute la vidéo est exportée
 - Qualité au choix, son de 0 à 300 %
 - Vidéos de plusieurs heures (YouTube et Twitch) lues en streaming : seuls les passages gardés sont téléchargés en bonne qualité
 
