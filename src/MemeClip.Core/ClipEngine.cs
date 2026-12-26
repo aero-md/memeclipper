@@ -17,6 +17,7 @@ public sealed class ClipEngine : IClipEngine
     private readonly IToolLocator? _tools;
     private readonly string _cacheFolder;
     private readonly string _gifski;
+    private readonly Func<string, long> _freeSpace;
     private readonly long _previewCacheBytes;
     private readonly ShortLinkResolver _shortLinks;
     private readonly PreviewCache _previews;
@@ -27,11 +28,12 @@ public sealed class ClipEngine : IClipEngine
     public ClipEngine(IToolchain toolchain) : this(toolchain, AppFolders.Cache) { }
 
     internal ClipEngine(IToolchain toolchain, string cacheFolder, Func<ToolPaths, CookieSource, IDownloader>? createDownloader = null,
-        long previewCacheBytes = PreviewCacheBytes, ShortLinkResolver? shortLinks = null, string? gifski = null)
+        long previewCacheBytes = PreviewCacheBytes, ShortLinkResolver? shortLinks = null, string? gifski = null, Func<string, long>? freeSpace = null)
     {
         _tools = toolchain as IToolLocator;
         _cacheFolder = cacheFolder;
         _gifski = gifski ?? GifRenderer.DefaultGifski;
+        _freeSpace = freeSpace ?? DiskGuard.FreeSpace;
         _previewCacheBytes = previewCacheBytes;
         _shortLinks = shortLinks ?? ShortLinkResolver.Default;
         _previews = new(Path.Combine(cacheFolder, "previews"), previewCacheBytes);
@@ -83,7 +85,7 @@ public sealed class ClipEngine : IClipEngine
                 reporter.Report(WorkStage.Finalizing, 1);
                 return remote;
             }
-            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(folder.Path))!).AvailableFreeSpace;
+            var free = _freeSpace(folder.Path);
             var file = await downloader
                 .FetchPreviewAsync(source, PreviewBudget.ChooseHeight(source.Duration, _previewCacheBytes, free), folder, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
             reporter.Report(WorkStage.Finalizing, EncodeShare);
@@ -128,7 +130,7 @@ public sealed class ClipEngine : IClipEngine
             var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), new(tools.FFprobe), folder).FetchAsync(
                 source, excerpt, GifPlan.PreviewHeight(source), sound: false, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            var preview = new GifPreview(new(tools.FFmpeg, _gifski), cuts, folder, complete ? null : GifPlan.Total(source, segments));
+            var preview = new GifPreview(new(tools.FFmpeg, _gifski), cuts, folder, complete ? null : GifPlan.Total(source, segments), _freeSpace);
             reporter.Report(WorkStage.Finalizing, 1);
             return preview;
         }
@@ -152,38 +154,51 @@ public sealed class ClipEngine : IClipEngine
         try
         {
             await using var folder = CreateWorkFolder();
-            var bands = await BandImages.LoadAsync(request.Bands, folder.Path, ct).ConfigureAwait(false);
-            var probe = new MediaProbe(tools.FFprobe);
-            reporter.Report(WorkStage.Downloading, null);
-            var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), probe, folder).FetchAsync(
-                request.Source, request.Segments, HeightToFetch(request), sound: request.Gif is null && request.Volume > 0,
-                reporter.Slice(WorkStage.Downloading, 0, DownloadShare), ct).ConfigureAwait(false);
-
-            reporter.Report(WorkStage.Encoding, DownloadShare);
-            var encoding = reporter.Slice(WorkStage.Encoding, DownloadShare, EncodeShare);
-            ExportResult result;
-            if (request.Gif is { } gif)
-            {
-                var written = await gifs.RenderAsync(GifPictures.Create(cuts, request.Frame, gif, bands), gif, output, folder.Path, f => encoding(f, null), ct).ConfigureAwait(false);
-                reporter.Report(WorkStage.Finalizing, EncodeShare);
-                result = new(request.OutputPath, written.Size, written.Duration, written.Width, written.Height);
-            }
-            else
-            {
-                await new ClipRenderer(tools.FFmpeg).RenderAsync(cuts, request, bands, output, folder.Path, encoding, ct).ConfigureAwait(false);
-                reporter.Report(WorkStage.Finalizing, EncodeShare);
-                var info = await probe.InspectAsync(output, ct).ConfigureAwait(false);
-                result = new(request.OutputPath, new FileInfo(output).Length, TimeSpan.FromSeconds(info.Duration), info.StoredWidth, info.StoredHeight);
-            }
-            await PublishAsync(output, request.OutputPath, ct).ConfigureAwait(false);
-            reporter.Report(WorkStage.Finalizing, 1);
-            return result;
+            return await DiskGuard.RunAsync([folder.Path, Path.GetDirectoryName(output)!], _freeSpace,
+                guard => ProduceAsync(request, tools, gifs, output, folder, reporter, guard), ct).ConfigureAwait(false);
         }
         finally
         {
             WorkFolder.TryDelete(output);
         }
     }, ct);
+
+    private async Task<ExportResult> ProduceAsync(ExportRequest request, ToolPaths tools, GifRenderer gifs, string output, WorkFolder folder,
+        ProgressReporter reporter, DiskGuard guard)
+    {
+        var ct = guard.Token;
+        var bands = await BandImages.LoadAsync(request.Bands, folder.Path, ct).ConfigureAwait(false);
+        var probe = new MediaProbe(tools.FFprobe);
+        reporter.Report(WorkStage.Downloading, null);
+        var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), probe, folder).FetchAsync(
+            request.Source, request.Segments, HeightToFetch(request), sound: request.Gif is null && request.Volume > 0,
+            reporter.Slice(WorkStage.Downloading, 0, DownloadShare), ct).ConfigureAwait(false);
+
+        reporter.Report(WorkStage.Encoding, DownloadShare);
+        var slice = reporter.Slice(WorkStage.Encoding, DownloadShare, EncodeShare);
+        void Encoding(double fraction)
+        {
+            guard.ExpectOutput(output, fraction);
+            slice(fraction, null);
+        }
+        ExportResult result;
+        if (request.Gif is { } gif)
+        {
+            var written = await gifs.RenderAsync(GifPictures.Create(cuts, request.Frame, gif, bands), gif, output, folder.Path, Encoding, ct).ConfigureAwait(false);
+            reporter.Report(WorkStage.Finalizing, EncodeShare);
+            result = new(request.OutputPath, written.Size, written.Duration, written.Width, written.Height);
+        }
+        else
+        {
+            await new ClipRenderer(tools.FFmpeg).RenderAsync(cuts, request, bands, output, folder.Path, Encoding, ct).ConfigureAwait(false);
+            reporter.Report(WorkStage.Finalizing, EncodeShare);
+            var info = await probe.InspectAsync(output, ct).ConfigureAwait(false);
+            result = new(request.OutputPath, new FileInfo(output).Length, TimeSpan.FromSeconds(info.Duration), info.StoredWidth, info.StoredHeight);
+        }
+        await PublishAsync(output, request.OutputPath, ct).ConfigureAwait(false);
+        reporter.Report(WorkStage.Finalizing, 1);
+        return result;
+    }
 
     private static int? HeightToFetch(ExportRequest request) => request.Gif is { } gif
         ? GifPlan.HeightToFetch(request.Source, request.Frame, gif.Width, GifPlan.FitsExcerpt(request.Source, request.Segments))

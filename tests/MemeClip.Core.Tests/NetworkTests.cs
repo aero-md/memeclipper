@@ -89,6 +89,47 @@ public class NetworkTests : IDisposable
         AssertClean();
     }
 
+    [Fact]
+    public async Task Whole_short_video()
+    {
+        var source = Assert.Single(await Engine.ResolveAsync("https://www.youtube.com/watch?v=jNQXAC9IVRw", default));
+        var output = _temp.File("whole.mp4");
+        var result = await Engine.ExportAsync(new(source, [], OutputQuality.Source, new(OutputAspect.Original, FitMode.Crop), 1, output), null, default);
+        Assert.Equal(19, result.Duration.TotalSeconds, 0.3);
+        Assert.Equal((320, 240), (result.Width, result.Height));
+        Assert.True((await new MediaProbe((await Tools.LocateAsync()).FFprobe).InspectAsync(output, default)).HasAudio);
+        AssertClean();
+    }
+
+    [Fact]
+    public async Task YouTube_gif_is_the_same_in_preview_and_export()
+    {
+        var source = Assert.Single(await Engine.ResolveAsync("https://youtu.be/aqz-KE-bpKQ", default));
+        ClipSegment[] segments = [Segment(200.4, 202.4), Segment(100.5, 101.5)];
+        var (settings, frame) = (new GifSettings(GifEncoder.Gifski, 40, 15, 320), new FrameSettings(OutputAspect.Original, FitMode.Crop));
+        await using var preview = await Engine.OpenGifPreviewAsync(source, segments, null, default);
+        var shown = await preview.RenderAsync(settings, frame, CaptionBands.None, default);
+        var output = _temp.File("clip.gif");
+        var result = await Engine.ExportAsync(new(source, segments, OutputQuality.Source, frame, 1, output, null, settings), null, default);
+        Assert.Equal((320, 180), (result.Width, result.Height));
+        Assert.Equal(3, result.Duration.TotalSeconds, 0.04);
+        Assert.Equal(await File.ReadAllBytesAsync(shown.Path), await File.ReadAllBytesAsync(output));
+    }
+
+    /// <summary>7 h 28 demandées en entier : ça démarre vraiment, avec un total crédible, et ça s'arrête proprement.</summary>
+    [Fact]
+    public async Task Whole_long_video_starts_and_stops_clean()
+    {
+        var source = Assert.Single(await Engine.ResolveAsync("https://www.twitch.tv/videos/2967420678", default));
+        using var cancel = new CancellationTokenSource();
+        var recorder = new Recorder { OnReport = r => { if (r.Detail is { } d && !d.StartsWith("0 Mo", StringComparison.Ordinal)) cancel.Cancel(); } };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Engine.ExportAsync(new(source, [], OutputQuality.P480,
+            new(OutputAspect.Original, FitMode.Crop), 1, _temp.File("long.mp4")), recorder, cancel.Token));
+        Assert.Contains(recorder.Reports, r => r is { Stage: WorkStage.Downloading, Fraction: < 0.05, Detail: not null });
+        AssertClean();
+        Assert.Empty(Directory.GetFiles(_temp.Path));
+    }
+
     [Theory]
     [InlineData("https://www.instagram.com/stories/instagram/", ClipError.LoginRequired)]
     [InlineData("https://www.youtube.com/watch?v=AAAAAAAAAAA", ClipError.Unavailable)]

@@ -167,6 +167,36 @@ public class GifTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(Work));
     }
 
+    [Theory]
+    [InlineData(GifEncoder.Gifski)]
+    [InlineData(GifEncoder.FFmpeg)]
+    public async Task Weight_goes_down_with_compression(GifEncoder encoder)
+    {
+        await using var preview = await Engine(await Lively.Value).OpenGifPreviewAsync(Source(30, 640, 360), [Segment(4, 7)], null, default);
+        var weights = new List<long>();
+        foreach (var compression in (int[])[0, 15, 30, 45, 60, 75, 90, 100])
+            weights.Add((await preview.RenderAsync(new(encoder, compression, 12, 240), Original, CaptionBands.None, default)).SizeBytes);
+        Assert.All(weights.Zip(weights.Skip(1)), p => Assert.InRange((double)p.Second / p.First, 0.4, 0.99));
+        Assert.True(weights[^1] < weights[0] / 2);
+    }
+
+    [Fact]
+    public async Task Preview_keeps_only_the_last_four_gifs()
+    {
+        await using var preview = await Engine(await Lively.Value).OpenGifPreviewAsync(Source(30, 640, 360), [Segment(4, 5)], null, default);
+        Task<GifPreviewResult> Render(int compression) =>
+            preview.RenderAsync(new(GifEncoder.Gifski, compression, 10, 120), Original, CaptionBands.None, default);
+        var paths = new List<string>();
+        for (var i = 0; i < 4; i++) paths.Add((await Render(i * 10)).Path);
+        // Le premier est redemandé : c'est donc le deuxième qui est devenu le plus ancien.
+        Assert.Equal(paths[0], (await Render(0)).Path);
+        paths.Add((await Render(40)).Path);
+        Assert.Equal([true, false, true, true, true], paths.Select(File.Exists));
+        Assert.Equal(4, Directory.GetFiles(Path.GetDirectoryName(paths[0])!, "*.gif").Length);
+        // Un rendu effacé est refait, pas annoncé à tort.
+        Assert.True(File.Exists((await Render(10)).Path));
+    }
+
     [Fact]
     public async Task Missing_gifski_is_reported()
     {

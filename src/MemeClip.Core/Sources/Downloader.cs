@@ -77,7 +77,7 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         Action<double, string?> progress, CancellationToken ct) =>
         WholeAsync(source, [.. BestFormat(height, sound), "--merge-output-format", "mkv"], folder, progress, ct);
 
-    /// <summary>YouTube refuse parfois (403) une adresse qu'il vient de donner : on en redemande une, puis on passe par HLS.</summary>
+    /// <summary>YouTube refuse parfois (403) une adresse qu'il vient de donner, ou perd un fragment : on recommence, puis on passe par HLS.</summary>
     private async Task<string> WholeAsync(SourceVideo source, string[] options, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -87,19 +87,29 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
                 // Le dernier -S donné est prioritaire sur les précédents.
                 return await WholeOnceAsync(source, attempt < 2 ? options : [.. options, "-S", "proto:m3u8_native"], folder, progress, ct).ConfigureAwait(false);
             }
-            catch (ClipException e) when (attempt < 2 && e.Details?.Contains(Failures.MediaRefused, StringComparison.OrdinalIgnoreCase) == true) { }
+            catch (ClipException e) when (attempt < 2 && Failures.IsWorthRetrying(e)) { }
         }
     }
 
     private async Task<string> WholeOnceAsync(SourceVideo source, string[] options, WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
     {
         var name = "whole" + Guid.NewGuid().ToString("N")[..8];
-        var result = await RunAsync(
-            [.. options, "--concurrent-fragments", "8", "--newline", "--progress", "--progress-template",
-             $"download:{ProgressMark}%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(info.vcodec)s|%(info.acodec)s",
+        var result = await DiskGuard.RunAsync([folder.Path], DiskGuard.FreeSpace, guard => RunAsync(
+            // Sans « abort », yt-dlp saute les fragments introuvables et rend une vidéo trouée sans rien dire.
+            [.. options, "--concurrent-fragments", "8", "--abort-on-unavailable-fragments", "--newline", "--progress", "--progress-template",
+             $"download:{ProgressMark}%(progress.downloaded_bytes)s|%(progress.total_bytes,progress.total_bytes_estimate)s|%(info.vcodec)s|%(info.acodec)s|%(info.protocol)s",
              .. Selection(source), "-o", name + ".%(ext)s"],
-            source.Url, folder, line => ReportBytes(line, progress), null, ct).ConfigureAwait(false);
-        if (result.ExitCode != 0) throw Failure(result);
+            source.Url, folder, line =>
+            {
+                ReportBytes(line, progress);
+                if (BytesToCome(line) is { } bytes) guard.Expect(folder.Path, bytes);
+            }, null, guard.Token), ct).ConfigureAwait(false);
+        if (result.ExitCode != 0)
+        {
+            // L'essai suivant repart de zéro : deux moitiés de longue vidéo ne doivent pas s'empiler sur le disque.
+            foreach (var rest in Directory.EnumerateFiles(folder.Path, name + ".*").ToList()) WorkFolder.TryDelete(rest);
+            throw Failure(result);
+        }
         return FindFile(folder, name) ?? throw Failure(result, ClipError.Unavailable);
     }
 
@@ -194,15 +204,31 @@ internal sealed partial class Downloader(ToolPaths tools, CookieSource cookies, 
         Directory.EnumerateFiles(folder.Path, stem + ".*").FirstOrDefault(f => Path.GetFileNameWithoutExtension(f) == stem
                                                                               && Path.GetExtension(f) is not (".part" or ".ytdl"));
 
+    private static (double Done, double Total, string Video, string Audio, string Protocol)? ReadBytes(string line) =>
+        line.StartsWith(ProgressMark, StringComparison.Ordinal)
+        && line[ProgressMark.Length..].Split('|') is [var a, var b, var video, var audio, var protocol]
+        && double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out var done)
+        && double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var total) && total > 0
+            ? (done, total, video, audio, protocol) : null;
+
     internal static void ReportBytes(string line, Action<double, string?> progress)
     {
-        if (!line.StartsWith(ProgressMark, StringComparison.Ordinal) || line[ProgressMark.Length..].Split('|') is not [var a, var b, var video, var audio]) return;
-        if (!double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out var done)
-            || !double.TryParse(b, NumberStyles.Float, CultureInfo.InvariantCulture, out var total) || total <= 0) return;
+        if (ReadBytes(line) is not var (done, total, video, audio, _)) return;
         // Image et son arrivent l'un après l'autre, et l'image pèse presque tout.
         var (from, to) = video == "none" ? (0.85, 1.0) : audio == "none" ? (0.0, 0.85) : (0.0, 1.0);
         progress(from + Math.Clamp(done / total, 0, 1) * (to - from),
             string.Create(CultureInfo.InvariantCulture, $"{done / 1e6:0} Mo / {total / 1e6:0} Mo"));
+    }
+
+    /// <summary>
+    /// Ce que ce téléchargement va encore écrire, ou null s'il est trop tôt : le total d'un flux découpé est extrapolé.
+    /// Image et son séparés, ou flux HLS : yt-dlp réécrit tout dans un second fichier avant d'effacer le premier.
+    /// </summary>
+    internal static long? BytesToCome(string line)
+    {
+        if (ReadBytes(line) is not var (done, total, video, audio, protocol) || done < total * 0.02) return null;
+        var rewritten = video != "none" && (audio == "none" || protocol.StartsWith("m3u8", StringComparison.Ordinal));
+        return (long)(total - done + (rewritten ? total : 0));
     }
 
     [GeneratedRegex(@"^(?:frame=.*|size=.*)time=(\d+:\d\d:\d\d(?:\.\d+)?)")]

@@ -43,7 +43,7 @@ internal sealed class ClipRenderer(string ffmpeg)
 {
     public async Task RenderAsync(
         IReadOnlyList<SegmentCut> cuts, ExportRequest request, BandImages bands, string output, string workFolder,
-        Action<double, string?> progress, CancellationToken ct)
+        Action<double> progress, CancellationToken ct)
     {
         var rate = cuts[0].Part.Info.Rate;
         var sound = ExportPlan.HasSound(cuts, request.Volume);
@@ -62,7 +62,7 @@ internal sealed class ClipRenderer(string ffmpeg)
         var result = await ProcessRunner.RunAsync(new(ffmpeg, arguments)
         {
             WorkingDirectory = workFolder,
-            OnOutputLine = EncoderArguments.Progress(total, f => progress(f, null)),
+            OnOutputLine = EncoderArguments.Progress(total, progress),
         }, ct).ConfigureAwait(false);
         if (result.ExitCode != 0) throw Failures.FromEncoder(result.ErrorTail);
     }

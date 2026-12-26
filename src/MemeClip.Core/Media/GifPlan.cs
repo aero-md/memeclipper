@@ -119,21 +119,36 @@ internal static class GifPlan
             r => BandHeight(r, shape.ImageHeight), "bt709", "yuv444")).ToString();
     }
 
+    // Points mesurés sur un film d'animation et un direct de jeu vidéo : le poids y baisse sans marche.
+    // De 75 à 100, quality ne change presque rien ; entre 60 et 75, chaque point compte.
+    private static readonly (int Compression, int Quality, int Motion)[] GifskiCurve = [(0, 100, 100), (15, 75, 98), (60, 50, 58), (100, 5, 1)];
+
+    /// <summary>
+    /// lossy-quality reste à 100 : à poids égal, baisser quality et motion-quality a toujours donné une image plus fidèle.
+    /// Chaque niveau de Compression donne un couple différent.
+    /// </summary>
     public static string[] GifskiArguments(int compression)
     {
-        var c = Math.Clamp(compression, 0, 100) / 100d;
-        return ["--quality", Level(100 - 60 * c), "--lossy-quality", Level(100 - 90 * c), "--motion-quality", Level(100 - 60 * c)];
+        var end = Math.Max(1, Array.FindIndex(GifskiCurve, p => p.Compression >= compression));
+        var (from, to) = (GifskiCurve[end - 1], GifskiCurve[end]);
+        var position = (double)(compression - from.Compression) / (to.Compression - from.Compression);
+        return ["--quality", Between(from.Quality, to.Quality), "--lossy-quality", "100", "--motion-quality", Between(from.Motion, to.Motion)];
+
+        string Between(int a, int b) => ((int)Math.Round(a + (b - a) * position)).ToString(CultureInfo.InvariantCulture);
     }
 
-    private static string Level(double value) => ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>Réglages ffmpeg : options de palettegen puis de paletteuse.</summary>
-    public static (string Palette, string Use) PaletteOptions(int compression)
+    /// <summary>
+    /// Réglages ffmpeg. Sans tramage à tous les niveaux : il alourdit le fichier et s'éloigne de la source, même à 256 couleurs.
+    /// Smooth gomme les petites différences d'une image à l'autre, qui obligeraient à réécrire des zones immobiles.
+    /// </summary>
+    public static (string Smooth, string Palette, string Use) PaletteOptions(int compression)
     {
-        var c = Math.Clamp(compression, 0, 100) / 100d;
+        var c = compression / 100d;
+        // hqdn3d prend 0 pour « valeur par défaut », d'où le lissage spatial infime.
+        var strength = ExportPlan.N(20 * c + 0.01);
         var colors = (int)Math.Round(256 * Math.Pow(2, -4 * c));
-        return (string.Create(CultureInfo.InvariantCulture, $"max_colors={colors}:reserve_transparent=1:stats_mode=full"),
-            "dither=sierra2_4a:diff_mode=rectangle");
+        return ($"hqdn3d=0.01:0.01:{strength}:{strength}",
+            string.Create(CultureInfo.InvariantCulture, $"max_colors={colors}:stats_mode=full"), "dither=none:diff_mode=rectangle");
     }
 
     /// <summary>

@@ -7,10 +7,14 @@ namespace MemeClip.Core;
 
 /// <summary>Garde l'extrait dans son propre dossier de travail : la fermeture, ou la purge après un crash, supprime tout d'un coup.</summary>
 /// <param name="longerTotal">Durée du montage entier, ou null si l'extrait le couvre.</param>
-internal sealed class GifPreview(GifRenderer renderer, IReadOnlyList<SegmentCut> cuts, WorkFolder folder, TimeSpan? longerTotal) : IGifPreview
+internal sealed class GifPreview(GifRenderer renderer, IReadOnlyList<SegmentCut> cuts, WorkFolder folder,
+    TimeSpan? longerTotal, Func<string, long> freeSpace) : IGifPreview
 {
     /// <summary>Au-delà, les images prêtes ne sont pas gardées : trop de disque pour un simple aperçu.</summary>
     private const long MaxReadyBytes = 1L << 30;
+
+    /// <summary>Limite du contrat : l'interface lit chaque GIF dès réception.</summary>
+    private const int KeptRenders = 4;
 
     private sealed class ReadyPictures(string path)
     {
@@ -24,7 +28,8 @@ internal sealed class GifPreview(GifRenderer renderer, IReadOnlyList<SegmentCut>
     private readonly Lock _lock = new();
     private readonly HashSet<Task> _running = [];
     private readonly Dictionary<string, ReadyPictures> _ready = [];
-    private readonly Dictionary<string, GifPreviewResult> _results = [];
+    // Du plus ancien au plus récemment rendu à l'appelant.
+    private readonly List<(string Key, GifPreviewResult Result)> _renders = [];
     private string? _latest;
     private Task? _closing;
 
@@ -60,24 +65,52 @@ internal sealed class GifPreview(GifRenderer renderer, IReadOnlyList<SegmentCut>
         var pictures = GifPictures.Create(cuts, frame, settings, images);
         // Le graphe décrit toute l'image : cadre, largeur, cadence et bandes (nommées d'après leur contenu).
         var key = $"{settings.Encoder}|{settings.Compression}|{pictures.Filter}";
-        lock (_lock)
-            if (_results.TryGetValue(key, out var known) && File.Exists(known.Path)) return known;
+        if (Recall(key) is { } known) return known;
 
         var output = folder.File($"apercu-{Guid.NewGuid():N}.gif");
         try
         {
-            var gif = await (pictures.Shape.RawBytes > MaxReadyBytes
+            var room = freeSpace(folder.Path) - DiskGuard.Reserve;
+            if (room < 0) throw new ClipException(ClipError.DiskFull);
+            var gif = await (pictures.Shape.RawBytes > Math.Min(MaxReadyBytes, room)
                 ? renderer.RenderAsync(pictures, settings, output, folder.Path, _ => { }, ct)
                 : RenderFromReadyAsync(pictures, settings, output, ct)).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
             var total = longerTotal is null ? gif.Size : GifPlan.Extrapolate(gif, TotalDuration);
             var result = new GifPreviewResult(output, gif.Size, total, gif.Width, gif.Height, pictures.Shape.Rate.Value);
-            lock (_lock) return _results[key] = result;
+            Remember(key, result);
+            return result;
         }
         catch
         {
             WorkFolder.TryDelete(output);
             throw;
+        }
+    }
+
+    /// <summary>Un réglage déjà rendu redevient le plus récent : il ne faut pas l'effacer pendant que l'interface le lit.</summary>
+    private GifPreviewResult? Recall(string key)
+    {
+        lock (_lock)
+        {
+            var index = _renders.FindIndex(r => r.Key == key);
+            if (index < 0) return null;
+            var render = _renders[index];
+            _renders.RemoveAt(index);
+            if (!File.Exists(render.Result.Path)) return null;
+            _renders.Add(render);
+            return render.Result;
+        }
+    }
+
+    private void Remember(string key, GifPreviewResult result)
+    {
+        lock (_lock)
+        {
+            _renders.Add((key, result));
+            // Un fichier encore ouvert ne se laisse pas supprimer : il partira au rendu suivant.
+            foreach (var old in _renders.SkipLast(KeptRenders).ToList())
+                if (WorkFolder.TryDelete(old.Result.Path)) _renders.Remove(old);
         }
     }
 
