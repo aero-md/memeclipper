@@ -18,6 +18,6 @@ public interface IGifPreview : IAsyncDisposable
     Task<GifPreviewResult> RenderAsync(GifSettings settings, FrameSettings frame, CaptionBands bands, CancellationToken ct);
 }
 
-/// <param name="Path">Fichier temporaire, valable jusqu'à la fermeture de l'aperçu.</param>
+/// <param name="Path">Fichier temporaire à lire dès réception : le moteur ne garde que les 4 derniers rendus, puis rien après la fermeture.</param>
 /// <param name="EstimatedTotalBytes">Poids du montage entier : exact si l'extrait le couvre, sinon extrapolé.</param>
 public sealed record GifPreviewResult(string Path, long SizeBytes, long EstimatedTotalBytes, int Width, int Height, double Fps);
