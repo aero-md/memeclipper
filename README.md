@@ -2,6 +2,10 @@
 
 Appli Windows native pour garder les meilleurs moments d'une vidéo YouTube, X/Twitter, Instagram, TikTok ou d'une rediffusion Twitch publique, et en faire un clip.
 
+![L'éditeur de MemeClipper](docs/editeur.png)
+
+<sub>Image : *Big Buck Bunny*, © Blender Foundation, CC BY 3.0.</sub>
+
 - Un ou plusieurs passages, assemblés dans un seul MP4
 - Original, 16:9, 9:16, 1:1 ou 4:5, recadré ou étiré
 - Légende en haut et/ou en bas, sur bande noire ou blanche, au texte ajusté tout seul
@@ -14,7 +18,7 @@ Il est interdit d'utiliser le contenu de quelqu'un d'autre sans son accord. Tu e
 
 ## Installer
 
-Dézipper `MemeClipper-win-x64.zip` et lancer `MemeClipper.exe`. Au premier lancement, l'appli propose de télécharger yt-dlp, ffmpeg et deno (environ 275 Mo) s'ils manquent.
+Télécharger `MemeClipper-win-x64.zip` depuis la [dernière release](https://github.com/aero-md/memeclipper/releases/latest), le dézipper et lancer `MemeClipper.exe`. Au premier lancement, l'appli propose de télécharger yt-dlp, ffmpeg et deno (environ 275 Mo) s'ils manquent.
 
 L'exe n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur ». Cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
 
