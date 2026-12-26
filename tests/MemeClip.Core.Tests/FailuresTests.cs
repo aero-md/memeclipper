@@ -71,4 +71,13 @@ public class FailuresTests
             throw new IOException("tuyau cassé");
         }, canceled.Token));
     }
+
+    [Theory]
+    [InlineData("ERROR: Unable to download video: [Errno 2] No such file or directory: 'whole6fce5d68.f231.mp4.part-Frag77'", true)]
+    [InlineData("ERROR: fragment 12 not found, unable to continue", true)]
+    [InlineData("ERROR: unable to download video data: HTTP Error 403: Forbidden", true)]
+    [InlineData("ERROR: [youtube] abc: Video unavailable", false)]
+    [InlineData("[download] fragment 3 ok\nERROR: Private video", false)]
+    public void Only_transfer_failures_are_retried(string stderr, bool expected) =>
+        Assert.Equal(expected, Failures.IsWorthRetrying(Failures.FromDownloader(stderr, false)));
 }

@@ -72,6 +72,10 @@ internal static partial class Failures
         return new(code, Redact(stderr));
     }
 
+    /// <summary>Adresse refusée ou fragment perdu : la vidéo existe, un nouvel essai passe presque toujours.</summary>
+    public static bool IsWorthRetrying(ClipException e) => e.Code != ClipError.DiskFull && e.Details is { } details
+        && (details.Contains(MediaRefused, StringComparison.OrdinalIgnoreCase) || FragmentPattern().IsMatch(details));
+
     public static ClipException FromEncoder(string stderr)
     {
         var full = Rules[0].Patterns.Any(p => stderr.Contains(p, StringComparison.OrdinalIgnoreCase));
@@ -105,6 +109,9 @@ internal static partial class Failures
 
     [GeneratedRegex(@"(https?://[^\s/?#'""]+)[/?#][^\s'""]*", RegexOptions.IgnoreCase)]
     private static partial Regex UrlPattern();
+
+    [GeneratedRegex(@"ERROR:.*(?:part-Frag\d+|\bfragment \d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex FragmentPattern();
 
     [GeneratedRegex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){4,7}(?![0-9a-f:])", RegexOptions.IgnoreCase)]
     private static partial Regex IpPattern();
