@@ -46,6 +46,7 @@ public sealed partial class EditorViewModel : ObservableObject
         Quality = Qualities[0];
         Aspect = Aspects[0];
         Mode = Modes[0];
+        FreezeSoundChoice = FreezeSounds[0];
         Gif = new(services, desktop, source, Captions, () => new([.. Cuts.Items], ClipLength, FrameSettings, ImageSize(int.MaxValue)));
         Format = Formats.FirstOrDefault(f => f.Value == services.Settings.Current.Format) ?? Formats[0];
         Captions.Changed += () => OnPropertyChanged(nameof(OutputSizeText));
@@ -54,6 +55,7 @@ public sealed partial class EditorViewModel : ObservableObject
             if (e.PropertyName is nameof(GifViewModel.Settings) or nameof(GifViewModel.OutputSize)) OnPropertyChanged(nameof(OutputSizeText));
         };
         OnFrameChanged();
+        OnTimingChanged();
     }
 
     public SourceVideo Source { get; }
@@ -113,6 +115,8 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private void OnPausedChanged()
     {
+        // Une pause de freeze fait partie de la lecture.
+        if (_hold is not null) return;
         IsPlaying = !_player!.IsPaused;
         if (!IsPlaying) StopResult();
     }
@@ -134,6 +138,7 @@ public sealed partial class EditorViewModel : ObservableObject
         var items = ResultItems;
         if (_resultIndex >= items.Count) { StopResult(); return; }
         var current = items[_resultIndex];
+        if (HoldIfFrozen(current)) return;
         if (Position < current.End.TotalSeconds - Frame / 2) return;
         if (_resultIndex == items.Count - 1)
         {
@@ -142,7 +147,10 @@ public sealed partial class EditorViewModel : ObservableObject
             return;
         }
         var next = items[++_resultIndex];
-        if (next.Start > current.End) SeekTo(next.Start.TotalSeconds, true);
+        // Un son en avance ne doit pas déborder sur le passage suivant : on le recale en y sautant.
+        var led = _lead > 0;
+        EnterResultItem(next);
+        if (next.Start > current.End || led) SeekTo(next.Start.TotalSeconds, true);
     }
 
     [RelayCommand]
@@ -167,6 +175,7 @@ public sealed partial class EditorViewModel : ObservableObject
         // Flux expiré : il se renouvelle, et la lecture reprend au début du premier passage.
         if (Stream.IsRunning) return;
         _resultIndex = 0;
+        EnterResultItem(ResultItems[0]);
         IsPlayingResult = true;
         // IsPlaying passe à vrai tout de suite : sinon une pause encore en route annulerait la lecture.
         IsPlaying = true;
@@ -184,6 +193,7 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         _resultIndex = -1;
         IsPlayingResult = false;
+        ResetTiming();
     }
 
     [RelayCommand] private void PreviousFrame() => StepFrame(-1);
@@ -192,8 +202,8 @@ public sealed partial class EditorViewModel : ObservableObject
     public void StepFrame(int direction)
     {
         Gif.Hide();
-        StopResult();
         _ended = _wantsPlay = false;
+        StopResult();
         if (RenewIfExpired()) return;
         _player?.Step(direction);
     }
@@ -254,6 +264,7 @@ public sealed partial class EditorViewModel : ObservableObject
         RemoveCutCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsWholeVideo));
         OnPropertyChanged(nameof(ExportLabel));
+        OnTimingChanged();
         Gif.OnCutsChanged();
     }
 

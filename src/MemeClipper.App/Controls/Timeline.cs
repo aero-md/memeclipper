@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using MemeClipper.App.Editing;
+using MemeClipper.Core;
 
 namespace MemeClipper.App.Controls;
 
@@ -303,7 +304,7 @@ public sealed class Timeline : Control
         context.DrawRectangle(Rail, null, track, 3, 3);
         using (context.PushClip(track.Inflate(new Thickness(0, 2))))
             for (var i = 0; i < cuts.Items.Count; i++)
-                DrawCut(context, track, cuts.Items[i].Start.TotalSeconds, cuts.Items[i].End.TotalSeconds, i == cuts.Selected);
+                DrawCut(context, track, cuts.Items[i], i == cuts.Selected);
         // Aucun passage : toute la vidéo part, la frise entière se teinte. Pas de poignées, il n'y a rien à tirer.
         if (cuts.Items.Count == 0 && Accent is { } accent)
         {
@@ -335,9 +336,9 @@ public sealed class Timeline : Control
         }
     }
 
-    private void DrawCut(DrawingContext context, Rect track, double start, double end, bool selected)
+    private void DrawCut(DrawingContext context, Rect track, ClipSegment cut, bool selected)
     {
-        var (a, b) = (ToX(start), ToX(end));
+        var (a, b) = (ToX(cut.Start.TotalSeconds), ToX(cut.End.TotalSeconds));
         if (b < 0 || a > Bounds.Width || Accent is not { } accent) return;
         var rect = new Rect(a, track.Top, Math.Max(2, b - a), track.Height);
         using (context.PushOpacity(selected ? 0.3 : 0.14)) context.DrawRectangle(accent, null, rect, 3, 3);
@@ -349,6 +350,32 @@ public sealed class Timeline : Control
             DrawHandle(context, accent, new(rect.Left, rect.Top, w, rect.Height), new CornerRadius(3, 0, 0, 3));
             DrawHandle(context, accent, new(rect.Right - w, rect.Top, w, rect.Height), new CornerRadius(0, 3, 3, 0));
         }
+        using (context.PushOpacity(selected ? 1 : 0.55)) DrawTiming(context, rect, cut);
+    }
+
+    /// <summary>Un trait et un losange par freeze, et la vitesse si elle n'est pas normale.</summary>
+    private void DrawTiming(DrawingContext context, Rect rect, ClipSegment cut)
+    {
+        foreach (var freeze in cut.ActiveFreezes)
+        {
+            var (x, y) = (Math.Round(ToX(freeze.At.TotalSeconds)) + 0.5, rect.Center.Y);
+            context.DrawLine(new Pen(Head, 1.5), new(x, rect.Top + 3), new(x, rect.Bottom - 3));
+            var mark = new StreamGeometry();
+            using (var g = mark.Open())
+            {
+                g.BeginFigure(new(x, y - 5), true);
+                g.LineTo(new(x + 5, y));
+                g.LineTo(new(x, y + 5));
+                g.LineTo(new(x - 5, y));
+                g.EndFigure(true);
+            }
+            context.DrawGeometry(Head, null, mark);
+        }
+        if (cut.Speed == 1) return;
+        var text = new FormattedText(TimeText.Speed(cut.Speed), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily), 12, Head);
+        // Collée au bord visible du passage ; absente s'il est trop étroit.
+        var left = Math.Max(rect.Left, 0) + HandleWidth + 6;
+        if (left + text.Width + HandleWidth + 4 <= rect.Right) context.DrawText(text, new(left, rect.Top + 4));
     }
 
     private void DrawHandle(DrawingContext context, IBrush accent, Rect rect, CornerRadius corners)

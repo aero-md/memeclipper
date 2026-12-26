@@ -132,6 +132,7 @@ public partial class EditorView : UserControl
             case Key.I: vm.MarkStart(); break;
             case Key.O: vm.MarkEnd(); break;
             case Key.N: vm.AddCut(); break;
+            case Key.F: vm.AddFreeze(); break;
             case Key.Delete: vm.RemoveCut(); break;
             case Key.M: vm.ToggleMute(); break;
             case Key.Add or Key.OemPlus: Frieze.ZoomIn(); break;

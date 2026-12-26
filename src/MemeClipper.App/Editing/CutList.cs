@@ -33,7 +33,7 @@ public sealed class CutList
     public int Selected { get; private set; }
 
     public ClipSegment? SelectedItem => Selected >= 0 ? _items[Selected] : null;
-    public TimeSpan Total => _items.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.Duration);
+    public TimeSpan Total => _items.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.OutputDuration);
 
     /// <summary>La durée réelle diffère un peu de celle annoncée : ce qui dépasse est coupé ou retiré.</summary>
     public void SetDuration(TimeSpan duration)
@@ -64,7 +64,7 @@ public sealed class CutList
     {
         var length = _items[index].Duration;
         start = Clamp(start, FloorOf(index), CeilingOf(index) - length);
-        Replace(index, new(start, start + length));
+        Replace(index, _items[index] with { Start = start, End = start + length });
     }
 
     /// <summary>Début au temps donné. S'il tombe après la fin, le passage entier suit.</summary>
@@ -73,7 +73,7 @@ public sealed class CutList
         if (SelectedItem is not { } item || at < FloorOf(Selected) || at > CeilingOf(Selected) - MinLength) return false;
         Replace(Selected, at <= item.End - MinLength
             ? item with { Start = at }
-            : new(at, Min(at + item.Duration, CeilingOf(Selected))));
+            : item with { Start = at, End = Min(at + item.Duration, CeilingOf(Selected)) });
         return true;
     }
 
@@ -85,8 +85,48 @@ public sealed class CutList
         var follows = Duration > LongVideo && _items.Count == 1 && item == _proposal && at > item.End;
         Replace(Selected, at >= item.Start + MinLength && !follows
             ? item with { End = at }
-            : new(Max(at - item.Duration, FloorOf(Selected)), at));
+            : item with { Start = Max(at - item.Duration, FloorOf(Selected)), End = at });
         return true;
+    }
+
+    // Vitesse et freezes. Un freeze sorti du passage par ses bornes est gardé : il revient si on les écarte à nouveau.
+
+    public void SetSpeed(double speed)
+    {
+        if (SelectedItem is { } item) Replace(Selected, item with { Speed = Math.Clamp(speed, ClipSegment.MinSpeed, ClipSegment.MaxSpeed) });
+    }
+
+    /// <summary>Passage qui contient l'image affichée à ce temps, ou -1. Une image peut commencer un peu avant le début demandé.</summary>
+    public int IndexAt(TimeSpan at, TimeSpan frame)
+    {
+        if (SelectedItem is { } item && Contains(item)) return Selected;
+        return _items.FindIndex(Contains);
+
+        bool Contains(ClipSegment s) => at > s.Start - frame && at < s.End;
+    }
+
+    /// <summary>Tient l'image affichée. false hors d'un passage, ou si elle est déjà tenue.</summary>
+    public bool AddFreeze(TimeSpan at, TimeSpan hold, TimeSpan frame)
+    {
+        var index = IndexAt(at, frame);
+        if (index < 0) return false;
+        Select(index);
+        var item = _items[index];
+        at = Max(at, item.Start);
+        if (item.ActiveFreezes.Any(f => (f.At - at).Duration() < frame / 2)) return false;
+        Replace(index, item with { Freezes = [.. item.Freezes ?? [], new(at, hold)] });
+        return true;
+    }
+
+    public void SetHold(TimeSpan at, TimeSpan hold)
+    {
+        if (SelectedItem is not { Freezes: { } freezes } item || freezes.All(f => f.At != at || f.Hold == hold)) return;
+        Replace(Selected, item with { Freezes = [.. freezes.Select(f => f.At == at ? f with { Hold = hold } : f)] });
+    }
+
+    public void RemoveFreeze(TimeSpan at)
+    {
+        if (SelectedItem is { Freezes: { } freezes } item) Replace(Selected, item with { Freezes = [.. freezes.Where(f => f.At != at)] });
     }
 
     /// <summary>Ajoute un passage au temps donné, ou dans l'espace libre suivant. false s'il n'y a plus de place.</summary>

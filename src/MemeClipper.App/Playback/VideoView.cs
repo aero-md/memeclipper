@@ -135,10 +135,11 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
     {
         // Sinon Play, appelé juste après, se croirait encore à la fin et repartirait de zéro.
         _atEnd = false;
-        MoveTo(shown);
         // Avant l'ouverture, la demande attend aussi.
         if (_seeking || !_fileLoaded) _nextSeek = (target, exact);
         else StartSeek(target, exact);
+        // En dernier : IsWaiting doit déjà être vrai pour qui réagit à la position.
+        MoveTo(shown);
     }
 
     // mpv applique (volume / 100)³ : la racine cubique redonne le gain linéaire du contrat.
@@ -146,6 +147,10 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
         Set("volume", (100 * Math.Cbrt(Math.Clamp(gain, 0, 3))).ToString("0.###", CultureInfo.InvariantCulture));
 
     public void SetMuted(bool muted) => Set("mute", muted ? "yes" : "no");
+
+    public void SetSpeed(double speed) => Set("speed", speed.ToString("0.###", CultureInfo.InvariantCulture));
+
+    public void SetSoundLead(double seconds) => Set("audio-delay", (-seconds).ToString("0.######", CultureInfo.InvariantCulture));
 
     private void Set(string property, string value) => Command(0, "set", property, value);
 
@@ -205,6 +210,8 @@ public sealed unsafe class VideoView : OpenGlControlBase, IPlayer
         Set("pause", "yes");
         Set("aid", "no");
         Set("af", "");
+        SetSpeed(1);
+        SetSoundLead(0);
         Set("user-agent", "MemeClipper");
         Command(0, "change-list", "http-header-fields", "clr", "");
         Command(0, "change-list", "audio-files", "clr", "");

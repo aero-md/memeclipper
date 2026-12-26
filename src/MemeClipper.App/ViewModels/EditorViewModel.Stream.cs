@@ -134,7 +134,12 @@ public sealed partial class EditorViewModel
     {
         FrameDuration = _player!.FrameDuration;
         StopWatching();
-        if (!_player.IsWaiting) return;
+        if (!_player.IsWaiting)
+        {
+            // Un freeze sur la toute première image du passage : elle vient d'arriver.
+            if (IsPlaying && _resultIndex >= 0 && _resultIndex < ResultItems.Count) HoldIfFrozen(ResultItems[_resultIndex]);
+            return;
+        }
         var watch = _watch = new();
         try
         {

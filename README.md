@@ -44,6 +44,17 @@ Un passage ou plusieurs, assemblés dans un seul fichier. **Lire le résultat** 
 
 **Une rediff de plusieurs heures ?** Elle est lue en streaming. Seuls les passages gardés sont téléchargés en bonne qualité.
 
+## Ralentis, accélère, fige
+
+Chaque passage a sa vitesse, de 0,1× à 8×, sans changer la hauteur des voix. Et la touche **F** fige l'image affichée, de 0,1 à 5 secondes.
+
+Pendant un freeze, deux choix pour le son :
+
+- **Coupé** : silence, puis tout reprend ensemble.
+- **Continu** : le son file sans attendre, et l'image reste en retard jusqu'à la fin du passage.
+
+Ça marche aussi en GIF, sans le son.
+
 ## Au bon format
 
 16:9, 9:16, 1:1 ou 4:5.

@@ -69,6 +69,7 @@
         <ListBox Classes="segments" Margin="0,0,4,10" AutomationProperties.Name="Réglages">
           <ListBoxItem x:Name="ImageTab" Content="Image" IsSelected="True" />
           <ListBoxItem x:Name="CaptionTab" Content="Légende" />
+          <ListBoxItem x:Name="TimingTab" Content="Vitesse" />
           <ListBoxItem x:Name="FileTab" Content="Fichier" />
         </ListBox>
         <ScrollViewer Grid.Row="1">
@@ -96,6 +97,51 @@
             <StackPanel Spacing="10" IsVisible="{Binding #CaptionTab.IsSelected}">
               <v:CaptionEditor x:Name="TopCaption" DataContext="{Binding Captions.Top}" />
               <v:CaptionEditor x:Name="BottomCaption" DataContext="{Binding Captions.Bottom}" />
+            </StackPanel>
+
+            <StackPanel Spacing="16" IsVisible="{Binding #TimingTab.IsSelected}">
+              <TextBlock Classes="note" Text="La vitesse et les freezes se règlent par passage. Ajoute d'abord un passage." IsVisible="{Binding !HasSelection}" />
+              <StackPanel Spacing="4" IsVisible="{Binding HasSelection}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="heading" Text="Vitesse du passage" />
+                  <TextBlock Grid.Column="1" Classes="time muted" Text="{Binding SpeedText}" VerticalAlignment="Center" />
+                </Grid>
+                <Slider Minimum="0" Maximum="{Binding MaxSpeedIndex}" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1"
+                        Value="{Binding SpeedIndex}" ToolTip.Tip="De 0,1× à 8×, normale au cinquième cran" AutomationProperties.Name="Vitesse du passage" AutomationProperties.HelpText="{Binding SpeedText}" />
+                <TextBlock Classes="note" Text="{Binding RetimedText}" IsVisible="{Binding RetimedText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+              <StackPanel Spacing="4" IsVisible="{Binding HasSelection}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Classes="heading" Text="Freeze frame" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="quiet" Padding="10,0" MinHeight="28" Command="{Binding AddFreezeCommand}" ToolTip.Tip="Figer l'image affichée (F)" AutomationProperties.Name="Figer l'image affichée">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{StaticResource Icon.Plus}" /><TextBlock Text="Figer ici" /></StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Classes="note" Text="Va sur l'image à tenir, dans un passage, puis fige-la." IsVisible="{Binding !HasFreezes}" />
+                <ItemsControl ItemsSource="{Binding Freezes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:FreezeViewModel">
+                      <Grid ColumnDefinitions="Auto,*,40,Auto" ColumnSpacing="6">
+                        <Button Classes="quiet" Padding="6,0" Margin="-6,0,0,0" MinHeight="28" Command="{Binding ShowCommand}" ToolTip.Tip="Aller à cette image">
+                          <TextBlock Classes="time" Text="{Binding AtText}" />
+                        </Button>
+                        <Slider Grid.Column="1" Minimum="{x:Static vm:FreezeViewModel.MinHold}" Maximum="{x:Static vm:FreezeViewModel.MaxHold}" SmallChange="0.1" LargeChange="0.5"
+                                IsSnapToTickEnabled="True" TickFrequency="0.1" Value="{Binding Hold}" ToolTip.Tip="Durée du freeze" AutomationProperties.Name="{Binding HoldName}" />
+                        <TextBlock Grid.Column="2" Classes="time muted" Text="{Binding HoldText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <Button Grid.Column="3" Classes="quiet icon" MinHeight="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Supprimer le freeze" AutomationProperties.Name="{Binding RemoveName}">
+                          <c:Icon Data="{StaticResource Icon.Trash}" />
+                        </Button>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <StackPanel Spacing="8" IsVisible="{Binding AsksFreezeSound}">
+                <TextBlock Classes="heading" Text="Son pendant les freezes" />
+                <ListBox Classes="segments" ItemsSource="{Binding FreezeSounds}" SelectedItem="{Binding FreezeSoundChoice}"
+                         DisplayMemberBinding="{Binding Label, DataType=vm:FreezeSoundChoice}" AutomationProperties.Name="Son pendant les freezes" />
+                <TextBlock Classes="note" Text="{Binding FreezeSoundChoice.Hint}" />
+              </StackPanel>
             </StackPanel>
 
             <StackPanel Spacing="10" IsVisible="{Binding #FileTab.IsSelected}">

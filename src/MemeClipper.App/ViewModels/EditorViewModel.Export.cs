@@ -18,7 +18,7 @@ public sealed partial class EditorViewModel
     public IReadOnlyList<FormatChoice> Formats { get; } = [new(OutputFormat.Mp4, "MP4"), new(OutputFormat.Gif, "GIF")];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGif), nameof(IsMp4), nameof(OutputSizeText))]
+    [NotifyPropertyChangedFor(nameof(IsGif), nameof(IsMp4), nameof(OutputSizeText), nameof(AsksFreezeSound))]
     public partial FormatChoice Format { get; set; }
 
     public bool IsGif => Format.Value == OutputFormat.Gif;
@@ -144,7 +144,7 @@ public sealed partial class EditorViewModel
         Gif.Save();
         var image = OutputImage;
         var request = new ExportRequest(Source, [.. Cuts.Items], Quality.Value, FrameSettings,
-            IsMuted || !HasAudio ? 0 : VolumePercent / 100, path, Gif: IsGif ? Gif.Settings : null);
+            IsMuted || !HasAudio ? 0 : VolumePercent / 100, path, Gif: IsGif ? Gif.Settings : null, FreezeSound: FreezeSoundChoice.Value);
         var export = new ExportViewModel(_services.Engine, _desktop, request, files => Captions.Write(files, image),
             () => _showOverlay(null), _login, _install);
         _showOverlay(export);

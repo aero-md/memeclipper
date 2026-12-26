@@ -20,6 +20,7 @@ public partial class SettingsView : UserControl
             new("Haut, Bas", "Début ou fin de passage précédent, suivant"),
             new("I, O", "Placer le début ou la fin du passage ici"),
             new("N, Suppr", "Ajouter ou supprimer un passage"),
+            new("F", "Figer l'image affichée"),
             new("+, -", "Zoomer sur la frise"),
             new("M", "Couper le son"),
             new("Ctrl + E", "Exporter"),

@@ -20,6 +20,9 @@ public static class TimeText
         return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
     }
 
+    /// <summary>« 0,5× »</summary>
+    public static string Speed(double speed) => speed.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', ',') + "×";
+
     /// <summary>Accepte « 62.5 », « 1:02,5 » et « 1:01:02 ».</summary>
     public static bool TryParse(string? text, out double seconds)
     {

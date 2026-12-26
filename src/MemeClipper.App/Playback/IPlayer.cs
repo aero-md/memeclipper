@@ -36,4 +36,10 @@ public interface IPlayer
     /// <param name="gain">Gain linéaire de 0 à 3, comme dans le contrat d'export.</param>
     void SetGain(double gain);
     void SetMuted(bool muted);
+
+    /// <summary>Vitesse de lecture ; la hauteur du son ne change pas.</summary>
+    void SetSpeed(double speed);
+
+    /// <summary>Avance du son sur l'image, en temps de la vidéo. L'augmenter en lecture tient l'image jusqu'à ce que le son ait pris cette avance.</summary>
+    void SetSoundLead(double seconds);
 }
