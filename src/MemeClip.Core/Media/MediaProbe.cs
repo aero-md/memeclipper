@@ -6,10 +6,11 @@ namespace MemeClip.Core.Media;
 
 /// <param name="Start">Horodatage du début du fichier, point zéro de « ffmpeg -ss ».</param>
 /// <param name="VideoIndex">Index absolu du flux, -1 si absent. Une pochette n'est pas une vidéo.</param>
+/// <param name="Matrix">Matrice de couleur annoncée, au nom ffmpeg ; null si la vidéo n'en dit rien.</param>
 /// <param name="StoredWidth">Dimensions après rotation mais avant correction des pixels non carrés.</param>
 internal sealed record MediaInfo(
     double Start, double Duration, int VideoIndex, int AudioIndex,
-    int StoredWidth, int StoredHeight, double PixelRatio, FrameRate Rate, int Channels = 2)
+    int StoredWidth, int StoredHeight, double PixelRatio, FrameRate Rate, int Channels = 2, string? Matrix = null)
 {
     public bool HasVideo => VideoIndex >= 0;
     public bool HasAudio => AudioIndex >= 0;
@@ -32,7 +33,7 @@ internal sealed record MediaPart(string Path, MediaInfo Info, double Origin, dou
 internal sealed class MediaProbe(string ffprobe)
 {
     private const string InfoEntries =
-        "format=start_time,duration:stream=index,codec_type,channels,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate"
+        "format=start_time,duration:stream=index,codec_type,channels,width,height,sample_aspect_ratio,r_frame_rate,avg_frame_rate,color_space"
         + ":stream_disposition=attached_pic:stream_side_data=rotation";
 
     public async Task<MediaInfo> InspectAsync(string path, CancellationToken ct)
@@ -60,16 +61,27 @@ internal sealed class MediaProbe(string ffprobe)
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
+    /// <summary>Vidéo prise en entier : lister les images d'un fichier de plusieurs heures ne servirait à rien.</summary>
+    public async Task<MediaPart> InspectWholeAsync(string path, CancellationToken ct)
+    {
+        var info = await InspectAsync(path, ct).ConfigureAwait(false);
+        if (!info.HasVideo) throw new ClipException(ClipError.NoVideo);
+        return info.Duration > 0
+            ? new(path, info, 0, [0], info.Duration, true)
+            : await InspectPartAsync(path, keepsSourceTime: false, ct).ConfigureAwait(false);
+    }
+
     /// <param name="keepsSourceTime">true si les horodatages du fichier sont ceux de la source (extrait), false s'il repart de zéro.</param>
     public async Task<MediaPart> InspectPartAsync(string path, bool keepsSourceTime, CancellationToken ct)
     {
         var info = await InspectAsync(path, ct).ConfigureAwait(false);
         if (!info.HasVideo) throw new ClipException(ClipError.NoVideo);
-        var csv = await RunAsync(
+        var frames = new List<(double Time, double Duration, bool Key)>();
+        await RunAsync(
             ["-v", "error", "-select_streams", info.VideoIndex.ToString(CultureInfo.InvariantCulture),
-             "-show_entries", "packet=pts_time,duration_time,flags", "-of", "compact=p=0", "-i", path], ct).ConfigureAwait(false);
+             "-show_entries", "packet=pts_time,duration_time,flags", "-of", "compact=p=0", "-i", path], ct,
+            line => { if (ParsePacket(line) is { } frame) frames.Add(frame); }).ConfigureAwait(false);
         var origin = keepsSourceTime ? info.Start : 0;
-        var frames = ParsePackets(csv);
         if (frames.Count == 0) throw new ClipException(ClipError.NoVideo);
         var startsOnKeyframe = frames[0].Key;
         frames.Sort((a, b) => a.Time.CompareTo(b.Time));
@@ -105,7 +117,8 @@ internal sealed class MediaProbe(string ffprobe)
             && sides.EnumerateArray().Any(s => s.TryGetProperty("rotation", out var r) && Math.Abs(r.GetDouble()) % 180 is > 45 and < 135))
             (width, height, pixel) = (height, width, 1 / pixel);
         return new(start, duration, v.GetProperty("index").GetInt32(), audioIndex, width, height, pixel,
-            ChooseRate(Ratio(Text(v, "r_frame_rate"), '/'), Ratio(Text(v, "avg_frame_rate"), '/')), channels);
+            ChooseRate(Ratio(Text(v, "r_frame_rate"), '/'), Ratio(Text(v, "avg_frame_rate"), '/')), channels,
+            Text(v, "color_space") is { } matrix and not ("unknown" or "reserved") ? matrix : null);
     }
 
     /// <summary>r_frame_rate est exact sur une cadence fixe, mais délirant (90000…) sur une cadence variable.</summary>
@@ -118,38 +131,33 @@ internal sealed class MediaProbe(string ffprobe)
         return mean > 60 ? new(60, 1) : new((int)Math.Round(Math.Max(1, mean) * 1000), 1000);
     }
 
-    private static List<(double Time, double Duration, bool Key)> ParsePackets(string text)
+    private static (double Time, double Duration, bool Key)? ParsePacket(string line)
     {
-        var frames = new List<(double, double, bool)>();
-        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        double? time = null;
+        double duration = 0;
+        var flags = "";
+        foreach (var field in line.Trim().Split('|'))
         {
-            double? time = null;
-            double duration = 0;
-            var flags = "";
-            foreach (var field in line.Trim().Split('|'))
+            var cut = field.IndexOf('=');
+            if (cut < 0) continue;
+            var value = field[(cut + 1)..];
+            switch (field[..cut])
             {
-                var cut = field.IndexOf('=');
-                if (cut < 0) continue;
-                var value = field[(cut + 1)..];
-                switch (field[..cut])
-                {
-                    case "pts_time": time = Parse(value); break;
-                    case "duration_time": duration = Parse(value) ?? 0; break;
-                    case "flags": flags = value; break;
-                }
+                case "pts_time": time = Parse(value); break;
+                case "duration_time": duration = Parse(value) ?? 0; break;
+                case "flags": flags = value; break;
             }
-            // D : image jamais affichée.
-            if (time is { } t && !flags.Contains('D')) frames.Add((t, duration, flags.Contains('K')));
         }
-        return frames;
+        // D : image jamais affichée.
+        return time is { } t && !flags.Contains('D') ? (t, duration, flags.Contains('K')) : null;
 
         static double? Parse(string s) =>
             double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : null;
     }
 
-    private async Task<string> RunAsync(string[] arguments, CancellationToken ct)
+    private async Task<string> RunAsync(string[] arguments, CancellationToken ct, Action<string>? onLine = null)
     {
-        var result = await ProcessRunner.RunAsync(new(ffprobe, arguments), ct).ConfigureAwait(false);
+        var result = await ProcessRunner.RunAsync(new(ffprobe, arguments) { OnOutputLine = onLine }, ct).ConfigureAwait(false);
         return result.ExitCode == 0 ? result.Output : throw Failures.FromEncoder(result.ErrorTail);
     }
 

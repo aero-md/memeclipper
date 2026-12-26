@@ -19,10 +19,16 @@ internal static class ExportPlan
 
     public static void Validate(ExportRequest request)
     {
-        if (request.Segments.Count == 0) throw Invalid("aucun passage");
-        if (request.Segments.Any(s => s.Start < TimeSpan.Zero || s.End <= s.Start)) throw Invalid("passage vide ou négatif");
+        Validate(request.Segments);
+        if (request.Gif is { } gif) GifPlan.Validate(gif);
         if (!double.IsFinite(request.Volume)) throw Invalid("volume");
         if (!Path.IsPathFullyQualified(request.OutputPath)) throw new ClipException(ClipError.OutputNotWritable, "chemin relatif");
+    }
+
+    /// <summary>Une liste vide est valide : c'est toute la vidéo.</summary>
+    public static void Validate(IReadOnlyList<ClipSegment> segments)
+    {
+        if (segments.Any(s => s.Start < TimeSpan.Zero || s.End <= s.Start)) throw Invalid("passage vide ou négatif");
     }
 
     private static ClipException Invalid(string details) => new(ClipError.Internal, details);
@@ -62,7 +68,7 @@ internal static class ExportPlan
             : (Math.Min(maxWidth, EvenRound(w * scale)), Math.Min(maxHeight, EvenRound(h * scale)));
     }
 
-    private static (double, double) NaturalSize(FrameSettings frame, double width, double height)
+    public static (double Width, double Height) NaturalSize(FrameSettings frame, double width, double height)
     {
         if (frame.Mode == FitMode.Stretch && frame.Aspect != OutputAspect.Original)
             return (height * FrameMath.AspectRatio(frame.Aspect, width, height), height);
@@ -79,7 +85,7 @@ internal static class ExportPlan
         Math.Min(1, Limit(quality) / Math.Min(width, height));
 
     private static int EvenFloor(double value) => Math.Max(2, (int)Math.Floor(value / 2 + 1e-6) * 2);
-    private static int EvenRound(double value) => Math.Max(2, (int)Math.Round(value / 2, MidpointRounding.AwayFromZero) * 2);
+    public static int EvenRound(double value) => Math.Max(2, (int)Math.Round(value / 2, MidpointRounding.AwayFromZero) * 2);
 
     /// <summary>Plus petite hauteur proposée qui donne déjà la sortie voulue ; null = la meilleure.</summary>
     public static int? HeightToFetch(SourceVideo source, FrameSettings frame, OutputQuality quality)
@@ -112,9 +118,11 @@ internal static class ExportPlan
         return new(part, seek, start - part.Origin - seek, frames);
     }
 
-    /// <summary>Graphe complet ; l'entrée k correspond au passage k. Sorties [v] et, avec du son, [a].</summary>
-    public static string Filter(IReadOnlyList<SegmentCut> cuts, FrameSettings frame, OutputQuality quality, FrameRate rate, double volume)
+    /// <summary>Graphe complet ; l'entrée k correspond au passage k, puis viennent les bandes. Sorties [v] et, avec du son, [a].</summary>
+    public static string Filter(IReadOnlyList<SegmentCut> cuts, FrameSettings frame, OutputQuality quality, FrameRate rate, double volume,
+        BandImages? bands = null)
     {
+        bands ??= BandImages.None;
         var sound = HasSound(cuts, volume);
         var first = cuts[0].Part.Info;
         var (width, height) = OutputSize(frame, quality, first.DisplayWidth, first.DisplayHeight);
@@ -123,9 +131,7 @@ internal static class ExportPlan
         {
             var (cut, info) = (cuts[k], cuts[k].Part.Info);
             var length = N(cut.Frames / rate.Value);
-            graph.Append(CultureInfo.InvariantCulture, $"[{k}:{info.VideoIndex}]setpts=PTS-{N(cut.Lead)}/TB,fps={rate}:start_time=0,")
-                .Append(CultureInfo.InvariantCulture, $"tpad=stop_mode=clone:stop={cut.Frames},trim=end_frame={cut.Frames},setpts=PTS-STARTPTS,")
-                .Append(Framing(frame, info, width, height))
+            graph.Append(Picture(k, cut, rate)).Append(Framing(frame, info, width, height))
                 .Append(CultureInfo.InvariantCulture, $",setsar=1,format=yuv420p[v{k}];");
             if (!sound) continue;
             graph.Append(info.HasAudio
@@ -137,10 +143,48 @@ internal static class ExportPlan
         }
         for (var k = 0; k < cuts.Count; k++)
             graph.Append(CultureInfo.InvariantCulture, $"[v{k}]").Append(sound ? $"[a{k}]" : "");
-        graph.Append(CultureInfo.InvariantCulture, $"concat=n={cuts.Count}:v=1:a={(sound ? 1 : 0)}[v]");
+        graph.Append(CultureInfo.InvariantCulture, $"concat=n={cuts.Count}:v=1:a={(sound ? 1 : 0)}[joined]");
         if (sound) graph.Append("[mix];[mix]").Append(Gain(volume)).Append("[a]");
+        graph.Append(';').Append(Stack(bands, cuts.Count, width, height,
+            r => EvenRound(r * height), ScaleMatrix(first), "yuv420"));
         return graph.ToString();
     }
+
+    /// <summary>Images exactes d'un passage, à la cadence donnée et à la taille de la source.</summary>
+    public static string Picture(int input, SegmentCut cut, FrameRate rate) => string.Create(CultureInfo.InvariantCulture,
+        $"[{input}:{cut.Part.Info.VideoIndex}]setpts=PTS-{N(cut.Lead)}/TB,fps={rate}:start_time=0,tpad=stop_mode=clone:stop={cut.Frames},trim=end_frame={cut.Frames},setpts=PTS-STARTPTS,{MatrixTag(cut.Part.Info)}");
+
+    /// <summary>Ajoute les bandes de [joined] vers [v]. Elles prennent la matrice de l'image, sinon c'est elle qu'il faudrait convertir.</summary>
+    public static string Stack(BandImages bands, int firstInput, int width, int height, Func<double, int> bandHeight, string matrix, string format)
+    {
+        int top = bands.Top is { } t ? bandHeight(t.HeightRatio) : 0, bottom = bands.Bottom is { } b ? bandHeight(b.HeightRatio) : 0;
+        if (top + bottom == 0) return "[joined]null[v]";
+        var graph = new StringBuilder();
+        var last = "stacked";
+        graph.Append(CultureInfo.InvariantCulture, $"[joined]pad={width}:{top + height + bottom}:0:{top}[stacked]");
+        if (top > 0) Add(firstInput, "top", 0, top);
+        if (bottom > 0) Add(firstInput + (top > 0 ? 1 : 0), "bottom", top + height, bottom);
+        return graph.Append(CultureInfo.InvariantCulture, $";[{last}]null[v]").ToString();
+
+        void Add(int input, string name, int y, int size)
+        {
+            graph.Append(CultureInfo.InvariantCulture, $";[{input}:v]scale={width}:{size}:flags=lanczos+accurate_rnd+full_chroma_int:out_color_matrix={matrix}:out_range=tv,")
+                .Append(CultureInfo.InvariantCulture, $"setsar=1,format={format}p[{name}];[{last}][{name}]overlay=0:{y}:format={format}[with{name}]");
+            last = "with" + name;
+        }
+    }
+
+    /// <summary>Sans matrice annoncée, les lecteurs devinent d'après la taille : redimensionner ou ajouter une bande changerait les couleurs.</summary>
+    private static string MatrixTag(MediaInfo info) => info.Matrix is null ? $"setparams=colorspace={GuessedMatrix(info)}," : "";
+
+    private static string GuessedMatrix(MediaInfo info) => info.StoredWidth >= 1280 || info.StoredHeight > 576 ? "bt709" : "smpte170m";
+
+    private static string ScaleMatrix(MediaInfo info) => (info.Matrix ?? GuessedMatrix(info)) switch
+    {
+        "bt2020nc" or "bt2020c" => "bt2020",
+        "fcc" or "bt470bg" or "smpte170m" or "smpte240m" => info.Matrix ?? GuessedMatrix(info),
+        _ => "bt709",
+    };
 
     /// <summary>Par défaut ffmpeg retire 3 dB au mono et laisse saturer le 5.1.</summary>
     private static string Stereo(int channels) => channels switch
@@ -160,7 +204,7 @@ internal static class ExportPlan
         return $"volume={N(gain)}:precision=float" + (gain > 1 ? ",alimiter=limit=0.97:level=0:latency=1" : "");
     }
 
-    private static string Framing(FrameSettings frame, MediaInfo info, int width, int height)
+    public static string Framing(FrameSettings frame, MediaInfo info, int width, int height, string scaling = "flags=lanczos:out_range=tv")
     {
         var rect = FrameMath.VisibleRect(frame, info.DisplayWidth, info.DisplayHeight);
         var stretched = frame.Mode == FitMode.Stretch && frame.Aspect != OutputAspect.Original;
@@ -171,7 +215,7 @@ internal static class ExportPlan
         int x = Math.Clamp((int)Math.Round(rect.X / info.PixelRatio), 0, Math.Max(0, info.StoredWidth - cropWidth));
         int y = Math.Clamp((int)Math.Round(rect.Y), 0, Math.Max(0, info.StoredHeight - cropHeight));
         return string.Create(CultureInfo.InvariantCulture,
-            $"crop={cropWidth}:{cropHeight}:{x}:{y},scale={width}:{height}:flags=lanczos:out_range=tv");
+            $"crop={cropWidth}:{cropHeight}:{x}:{y},scale={width}:{height}:{scaling}");
     }
 
     /// <summary>Culture invariante : une virgule décimale serait lue comme un séparateur de filtres.</summary>

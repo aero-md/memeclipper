@@ -27,6 +27,16 @@ internal sealed class WorkFolder : IAsyncDisposable
         return new(System.IO.Path.Combine(parent, Guid.NewGuid().ToString("N")));
     }
 
+    public static bool TryDelete(string path)
+    {
+        try
+        {
+            System.IO.File.Delete(path);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     private static void PurgeAbandoned(string parent)
     {
         foreach (var folder in Directory.EnumerateDirectories(parent))

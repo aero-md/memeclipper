@@ -13,10 +13,10 @@ public sealed class ClipEngine : IClipEngine
     private const double DownloadShare = 0.5;
     private const double EncodeShare = 0.97;
     private static readonly TimeSpan RemoteThreshold = TimeSpan.FromMinutes(20);
-    private static readonly TimeSpan WholeFallbackLimit = TimeSpan.FromMinutes(30);
 
     private readonly IToolLocator? _tools;
     private readonly string _cacheFolder;
+    private readonly string _gifski;
     private readonly long _previewCacheBytes;
     private readonly ShortLinkResolver _shortLinks;
     private readonly PreviewCache _previews;
@@ -27,10 +27,11 @@ public sealed class ClipEngine : IClipEngine
     public ClipEngine(IToolchain toolchain) : this(toolchain, AppFolders.Cache) { }
 
     internal ClipEngine(IToolchain toolchain, string cacheFolder, Func<ToolPaths, CookieSource, IDownloader>? createDownloader = null,
-        long previewCacheBytes = PreviewCacheBytes, ShortLinkResolver? shortLinks = null)
+        long previewCacheBytes = PreviewCacheBytes, ShortLinkResolver? shortLinks = null, string? gifski = null)
     {
         _tools = toolchain as IToolLocator;
         _cacheFolder = cacheFolder;
+        _gifski = gifski ?? GifRenderer.DefaultGifski;
         _previewCacheBytes = previewCacheBytes;
         _shortLinks = shortLinks ?? ShortLinkResolver.Default;
         _previews = new(Path.Combine(cacheFolder, "previews"), previewCacheBytes);
@@ -109,8 +110,34 @@ public sealed class ClipEngine : IClipEngine
             (int)Math.Round(info.DisplayWidth), (int)Math.Round(info.DisplayHeight), track.HasAudio, found.Stream);
     }
 
-    public Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct) =>
-        throw new ClipException(ClipError.Internal, "aperçu GIF : à écrire");
+    public Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress,
+        CancellationToken ct) => Failures.GuardAsync<IGifPreview>(async () =>
+    {
+        ExportPlan.Validate(segments);
+        source = Checked(source);
+        var reporter = new ProgressReporter(progress);
+        var tools = await LocateAsync(ct).ConfigureAwait(false);
+        var (excerpt, complete) = segments.Count > 0 ? GifPlan.TakeExcerpt(segments)
+            : source.Duration > TimeSpan.Zero && source.Duration <= GifPlan.Excerpt ? ([], true)
+            : ([new(TimeSpan.Zero, GifPlan.Excerpt)], false);
+
+        var folder = CreateWorkFolder();
+        try
+        {
+            reporter.Report(WorkStage.Downloading, null);
+            var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), new(tools.FFprobe), folder).FetchAsync(
+                source, excerpt, GifPlan.PreviewHeight(source), sound: false, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            var preview = new GifPreview(new(tools.FFmpeg, _gifski), cuts, folder, complete ? null : GifPlan.Total(source, segments));
+            reporter.Report(WorkStage.Finalizing, 1);
+            return preview;
+        }
+        catch
+        {
+            await folder.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }, ct);
 
     public Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct) => Failures.GuardAsync(async () =>
     {
@@ -118,95 +145,54 @@ public sealed class ClipEngine : IClipEngine
         request = request with { Source = Checked(request.Source), Segments = [.. request.Segments] };
         var reporter = new ProgressReporter(progress);
         var tools = await LocateAsync(ct).ConfigureAwait(false);
+        var gifs = new GifRenderer(tools.FFmpeg, _gifski);
+        if (request.Gif is { } wanted) gifs.CheckEncoder(wanted.Encoder);
         // Réservé d'abord : inutile de télécharger si le dossier refuse l'écriture.
-        var output = ReserveOutput(request.OutputPath);
+        var output = ReserveOutput(request.OutputPath, request.Gif is null ? ".mp4" : ".gif");
         try
         {
             await using var folder = CreateWorkFolder();
+            var bands = await BandImages.LoadAsync(request.Bands, folder.Path, ct).ConfigureAwait(false);
             var probe = new MediaProbe(tools.FFprobe);
             reporter.Report(WorkStage.Downloading, null);
-            var parts = await FetchAsync(request, _createDownloader(tools, Cookies), probe, folder,
+            var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), probe, folder).FetchAsync(
+                request.Source, request.Segments, HeightToFetch(request), sound: request.Gif is null && request.Volume > 0,
                 reporter.Slice(WorkStage.Downloading, 0, DownloadShare), ct).ConfigureAwait(false);
 
             reporter.Report(WorkStage.Encoding, DownloadShare);
-            var rate = parts[0].Info.Rate;
-            var cuts = request.Segments.Select(s => ExportPlan.Cut(s, PartFor(s, parts), rate)).ToList();
-            await new ClipRenderer(tools.FFmpeg).RenderAsync(cuts, request, output, folder.Path,
-                reporter.Slice(WorkStage.Encoding, DownloadShare, EncodeShare), ct).ConfigureAwait(false);
-
-            reporter.Report(WorkStage.Finalizing, EncodeShare);
-            var info = await probe.InspectAsync(output, ct).ConfigureAwait(false);
-            var result = new ExportResult(request.OutputPath, new FileInfo(output).Length, TimeSpan.FromSeconds(info.Duration),
-                info.StoredWidth, info.StoredHeight);
+            var encoding = reporter.Slice(WorkStage.Encoding, DownloadShare, EncodeShare);
+            ExportResult result;
+            if (request.Gif is { } gif)
+            {
+                var written = await gifs.RenderAsync(GifPictures.Create(cuts, request.Frame, gif, bands), gif, output, folder.Path, f => encoding(f, null), ct).ConfigureAwait(false);
+                reporter.Report(WorkStage.Finalizing, EncodeShare);
+                result = new(request.OutputPath, written.Size, written.Duration, written.Width, written.Height);
+            }
+            else
+            {
+                await new ClipRenderer(tools.FFmpeg).RenderAsync(cuts, request, bands, output, folder.Path, encoding, ct).ConfigureAwait(false);
+                reporter.Report(WorkStage.Finalizing, EncodeShare);
+                var info = await probe.InspectAsync(output, ct).ConfigureAwait(false);
+                result = new(request.OutputPath, new FileInfo(output).Length, TimeSpan.FromSeconds(info.Duration), info.StoredWidth, info.StoredHeight);
+            }
             await PublishAsync(output, request.OutputPath, ct).ConfigureAwait(false);
             reporter.Report(WorkStage.Finalizing, 1);
             return result;
         }
         finally
         {
-            try { File.Delete(output); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            WorkFolder.TryDelete(output);
         }
     }, ct);
+
+    private static int? HeightToFetch(ExportRequest request) => request.Gif is { } gif
+        ? GifPlan.HeightToFetch(request.Source, request.Frame, gif.Width, GifPlan.FitsExcerpt(request.Source, request.Segments))
+        : ExportPlan.HeightToFetch(request.Source, request.Frame, request.Quality);
 
     /// <summary>Le lien repasse par la liste blanche : SourceVideo est un record public, n'importe qui peut en fabriquer.</summary>
     private static SourceVideo Checked(SourceVideo source) => source with { Url = LinkParser.Parse(source.Url).Url };
 
-    private static async Task<IReadOnlyList<MediaPart>> FetchAsync(ExportRequest request, IDownloader downloader, MediaProbe probe,
-        WorkFolder folder, Action<double, string?> progress, CancellationToken ct)
-    {
-        var source = request.Source;
-        var windows = ExportPlan.Windows(request.Segments, source.Duration);
-        var height = ExportPlan.HeightToFetch(source, request.Frame, request.Quality);
-        var sound = request.Volume > 0;
-
-        if (!ExportPlan.PrefersWholeFile(windows, source.Duration))
-        {
-            for (var attempt = 0; ; attempt++)
-            {
-                ClipException failure;
-                try
-                {
-                    var files = await downloader.FetchSectionsAsync(source, windows, height, sound,
-                        preferHls: source.Platform == SourcePlatform.YouTube && attempt == 0, folder, progress, ct).ConfigureAwait(false);
-                    var parts = await Task.WhenAll(files.Select(f => probe.InspectPartAsync(f, keepsSourceTime: true, ct))).ConfigureAwait(false);
-                    var wrong = windows.Zip(parts).Where(p => !Covers(p.Second, p.First, request)).ToList();
-                    if (wrong.Count == 0) return parts;
-                    failure = new(ClipError.Network, string.Join('\n', wrong.Select(p =>
-                        $"extrait {p.First.Start}-{p.First.End} reçu {ExportPlan.N(p.Second.FrameTimes[0])}-{ExportPlan.N(p.Second.End)}")));
-                }
-                // ffmpeg télécharge moins bien que yt-dlp (refus 403, coupures) : ça vaut un second essai puis le fichier entier.
-                catch (ClipException e) when (e.Code is ClipError.Internal or ClipError.Network or ClipError.Unavailable) { failure = e; }
-                if (attempt == 0) continue;
-                if (source.Duration <= TimeSpan.Zero || source.Duration > WholeFallbackLimit) throw failure;
-                break;
-            }
-        }
-        var whole = await downloader.FetchWholeAsync(source, height, sound, folder, progress, ct).ConfigureAwait(false);
-        return [await probe.InspectPartAsync(whole, keepsSourceTime: false, ct).ConfigureAwait(false)];
-    }
-
-    /// <summary>L'extrait contient-il vraiment, à la bonne heure, ce qu'on lui a demandé ?</summary>
-    private static bool Covers(MediaPart part, FetchWindow window, ExportRequest request)
-    {
-        const double tolerance = 0.25;
-        var wanted = request.Segments.Where(s => InWindow(s, window)).ToList();
-        double first = wanted.Min(s => s.Start.TotalSeconds), last = wanted.Max(s => s.End.TotalSeconds);
-        var startsInTime = part.FrameTimes[0] <= Math.Max(first, tolerance) && part.FrameTimes[0] >= window.Start - 60;
-        var reachesEnd = part.End >= last - tolerance
-                         || request.Source.Duration <= TimeSpan.Zero
-                         || window.End is null && part.End >= request.Source.Duration.TotalSeconds - 1.5;
-        return part.StartsOnKeyframe && startsInTime && reachesEnd;
-    }
-
-    private static bool InWindow(ClipSegment segment, FetchWindow window) =>
-        segment.Start.TotalSeconds >= window.Start && (window.End is not { } end || segment.Start.TotalSeconds < end);
-
-    /// <summary>Le dernier fichier qui commence avant le passage ; les fenêtres ne se chevauchent pas.</summary>
-    private static MediaPart PartFor(ClipSegment segment, IReadOnlyList<MediaPart> parts) =>
-        parts.LastOrDefault(p => p.FrameTimes[0] <= segment.Start.TotalSeconds && p.End > segment.Start.TotalSeconds) ?? parts[0];
-
-    private static string ReserveOutput(string path)
+    private static string ReserveOutput(string path, string extension)
     {
         try
         {
@@ -214,7 +200,7 @@ public sealed class ClipEngine : IClipEngine
             // Même dossier que la destination : le déplacement final est alors instantané et atomique.
             var folder = Path.GetDirectoryName(path)!;
             PurgeAbandoned(folder);
-            var temporary = Path.Combine(folder, $"{TemporaryPrefix}{Guid.NewGuid():N}.mp4");
+            var temporary = Path.Combine(folder, $"{TemporaryPrefix}{Guid.NewGuid():N}{extension}");
             using (File.Create(temporary)) { }
             return temporary;
         }
@@ -227,12 +213,12 @@ public sealed class ClipEngine : IClipEngine
     /// <summary>Restes d'un crash. Un jour de marge : une autre instance peut exporter au même endroit.</summary>
     private static void PurgeAbandoned(string folder)
     {
-        foreach (var file in Directory.EnumerateFiles(folder, TemporaryPrefix + "*.mp4"))
+        foreach (var file in Directory.EnumerateFiles(folder, TemporaryPrefix + "*"))
         {
-            if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(file)[TemporaryPrefix.Length..], "N", out _)
+            if (Path.GetExtension(file) is not (".mp4" or ".gif")
+                || !Guid.TryParseExact(Path.GetFileNameWithoutExtension(file)[TemporaryPrefix.Length..], "N", out _)
                 || DateTime.UtcNow - File.GetLastWriteTimeUtc(file) < TimeSpan.FromDays(1)) continue;
-            try { File.Delete(file); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            WorkFolder.TryDelete(file);
         }
     }
 
