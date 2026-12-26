@@ -59,6 +59,11 @@
       <Setter Property="Background" Value="Transparent" />
       <Style Selector="^:pointerover"><Setter Property="Background" Value="{StaticResource InkField}" /></Style>
       <Style Selector="^:pressed"><Setter Property="Background" Value="{StaticResource InkHover}" /></Style>
+      <!-- Bouton qui garde un état, comme Comparer. -->
+      <Style Selector="^.on">
+        <Setter Property="Background" Value="{StaticResource Paper}" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+      </Style>
     </Style>
 
     <Style Selector="^.icon">

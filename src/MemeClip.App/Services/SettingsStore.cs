@@ -4,12 +4,20 @@ using MemeClip.Core;
 
 namespace MemeClip.App.Services;
 
+public enum OutputFormat { Mp4, Gif }
+
 public sealed record AppSettings
 {
     public bool DisclaimerAccepted { get; init; }
     public CookieSourceKind CookieKind { get; init; }
     public string? CookieValue { get; init; }
     public string? LastFolder { get; init; }
+    public OutputFormat Format { get; init; }
+    public GifEncoder GifEncoder { get; init; }
+    // null : jamais réglé, ou fichier d'une version précédente.
+    public int? GifCompression { get; init; }
+    public int? GifFps { get; init; }
+    public int? GifWidth { get; init; }
 
     [JsonIgnore]
     public CookieSource Cookies => CookieKind == CookieSourceKind.None || string.IsNullOrWhiteSpace(CookieValue)

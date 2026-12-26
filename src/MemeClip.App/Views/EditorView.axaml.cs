@@ -33,8 +33,29 @@ public partial class EditorView : UserControl
             _vm.CropX = x;
             _vm.CropY = y;
         };
+        Wire(TopBand, TopCaption, vm => vm.Captions.Top);
+        Wire(BottomBand, BottomCaption, vm => vm.Captions.Bottom);
         AddHandler(KeyDownEvent, OnAnyKeyDown, RoutingStrategies.Bubble, handledEventsToo: true);
         AddHandler(PointerReleasedEvent, OnAnyPointerReleased, RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    private void Wire(CaptionView band, CaptionEditor editor, Func<EditorViewModel, CaptionViewModel> caption)
+    {
+        band.EdgeDragged += y =>
+        {
+            if (_vm is not null)
+                caption(_vm).HeightPercent = Math.Round(100 * Stage.BandAt(band.IsTop, y, CaptionViewModel.MinHeight / 100, CaptionViewModel.MaxHeight / 100));
+        };
+        band.Nudged += step =>
+        {
+            if (_vm is not null) caption(_vm).HeightPercent = Math.Clamp(caption(_vm).HeightPercent + step, CaptionViewModel.MinHeight, CaptionViewModel.MaxHeight);
+        };
+        // L'onglet doit être affiché avant que son champ puisse prendre le focus.
+        band.Clicked += () =>
+        {
+            CaptionTab.IsSelected = true;
+            Dispatcher.UIThread.Post(editor.Edit, DispatcherPriority.Background);
+        };
     }
 
     protected override void OnDataContextChanged(EventArgs e)

@@ -27,6 +27,7 @@
     <DataTemplate DataType="vm:HomeViewModel"><v:HomeView /></DataTemplate>
     <DataTemplate DataType="vm:EditorViewModel"><v:EditorView /></DataTemplate>
     <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:ConfirmViewModel"><v:ConfirmView /></DataTemplate>
     <DataTemplate DataType="vm:ExportViewModel"><v:ExportView /></DataTemplate>
   </Application.DataTemplates>
 </Application>

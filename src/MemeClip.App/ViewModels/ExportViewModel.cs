@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MemeClip.App.Captions;
 using MemeClip.App.Editing;
 using MemeClip.App.Services;
 using MemeClip.Core;
@@ -7,7 +8,8 @@ using MemeClip.Core;
 namespace MemeClip.App.ViewModels;
 
 public sealed partial class ExportViewModel(
-    IClipEngine engine, Desktop desktop, ExportRequest request, Action close, Action login, Action install) : ObservableObject
+    IClipEngine engine, Desktop desktop, ExportRequest request, Func<BandFiles, CaptionBands> drawBands,
+    Action close, Action login, Action install) : ObservableObject
 {
     public Operation Operation { get; } = new();
     public string FileName { get; } = Path.GetFileName(request.OutputPath);
@@ -18,16 +20,19 @@ public sealed partial class ExportViewModel(
 
     [ObservableProperty] public partial string CopyLabel { get; private set; } = "Copier le fichier";
 
+    public string DoneTitle { get; } = request.Gif is null ? "Ton clip est prêt" : "Ton GIF est prêt";
     public bool IsDone => Result is not null;
 
     public string Summary => Result is not { } r ? "" :
-        $"{r.Width} × {r.Height}   {TimeText.Precise(r.Duration.TotalSeconds)}   {SizeText(r.SizeBytes)}";
+        $"{r.Width} × {r.Height}   {TimeText.Precise(r.Duration.TotalSeconds)}   {SizeText.Of(r.SizeBytes)}";
 
     [RelayCommand]
     public async Task StartAsync()
     {
         ExportResult? result = null;
-        if (await Operation.RunAsync("Préparation", async (p, ct) => result = await engine.ExportAsync(request, p, ct))) Result = result;
+        using var files = new BandFiles();
+        if (await Operation.RunAsync("Préparation", async (p, ct) =>
+                result = await engine.ExportAsync(request with { Bands = drawBands(files) }, p, ct))) Result = result;
         else if (Operation.Error is null) close();
     }
 
@@ -53,6 +58,4 @@ public sealed partial class ExportViewModel(
     {
         if (!Operation.IsRunning) close();
     }
-
-    private static string SizeText(long bytes) => bytes < 1_000_000 ? $"{Math.Max(1, bytes / 1000)} ko" : $"{bytes / 1e6:0.0} Mo";
 }

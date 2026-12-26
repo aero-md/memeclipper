@@ -304,6 +304,12 @@ public sealed class Timeline : Control
         using (context.PushClip(track.Inflate(new Thickness(0, 2))))
             for (var i = 0; i < cuts.Items.Count; i++)
                 DrawCut(context, track, cuts.Items[i].Start.TotalSeconds, cuts.Items[i].End.TotalSeconds, i == cuts.Selected);
+        // Aucun passage : toute la vidéo part, la frise entière se teinte. Pas de poignées, il n'y a rien à tirer.
+        if (cuts.Items.Count == 0 && Accent is { } accent)
+        {
+            using (context.PushOpacity(0.14)) context.DrawRectangle(accent, null, track, 3, 3);
+            using (context.PushOpacity(0.55)) context.DrawRectangle(null, new Pen(accent, 1.5, new DashStyle([4, 4], 0)), track.Deflate(0.75), 3, 3);
+        }
         if (IsZoomed) DrawOverview(context, cuts);
     }
 

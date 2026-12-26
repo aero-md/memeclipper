@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MemeClip.App.Captions;
 using MemeClip.App.Services;
 using MemeClip.Core;
 
@@ -19,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _services = services;
         _desktop = desktop;
+        BandFiles.Sweep();
         services.Engine.Cookies = services.Settings.Current.Cookies;
         _home = new(services.Engine, desktop, OpenEditor, () => OpenSettings(retry: true), OpenSetup);
         Page = services.Settings.Current.DisclaimerAccepted ? _home : new DisclaimerViewModel(AcceptDisclaimer);
@@ -49,6 +51,8 @@ public sealed partial class MainViewModel : ObservableObject
         _closing = true;
         _lifetime.Cancel();
         Overlay = null;
+        // Avant de retirer l'écran : ce nettoyage doit être connu quand on attend la fin des travaux.
+        (Page as EditorViewModel)?.Gif.Close();
         Page = null;
         await Operation.StopAllAsync(TimeSpan.FromSeconds(5));
     }

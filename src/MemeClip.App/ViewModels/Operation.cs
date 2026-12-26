@@ -9,6 +9,7 @@ namespace MemeClip.App.ViewModels;
 public sealed partial class Operation : ObservableObject
 {
     private static readonly HashSet<Operation> Active = [];
+    private static readonly HashSet<Task> Cleanups = [];
     private CancellationTokenSource? _cts;
     private Task _work = Task.CompletedTask;
 
@@ -67,12 +68,20 @@ public sealed partial class Operation : ObservableObject
 
     private bool CanCancel => _cts is { IsCancellationRequested: false };
 
+    /// <summary>Nettoyage sans affichage, à laisser finir avant de quitter.</summary>
+    public static async void Track(Task cleanup)
+    {
+        Cleanups.Add(cleanup);
+        await cleanup;
+        Cleanups.Remove(cleanup);
+    }
+
     /// <summary>Annule tout et laisse au moteur le temps de tuer ses processus et de nettoyer.</summary>
     public static async Task StopAllAsync(TimeSpan patience)
     {
         var running = Active.ToArray();
         foreach (var operation in running) operation.Cancel();
-        var all = Task.WhenAll(running.Select(o => o._work));
+        var all = Task.WhenAll([.. running.Select(o => o._work), .. Cleanups]);
         await Task.WhenAny(all, Task.Delay(patience));
         _ = all.Exception;
     }

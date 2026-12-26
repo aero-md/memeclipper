@@ -14,6 +14,8 @@
   <StreamGeometry x:Key="Icon.Back">M9.8,3 L4.8,8 L9.8,13</StreamGeometry>
   <StreamGeometry x:Key="Icon.Folder">M2,12.8 V3.8 H6.4 L8,5.6 H14 V12.8 Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.Copy">M5.5,5.5 H13.5 V13.5 H5.5 Z M10.5,5.5 V2.5 H2.5 V10.5 H5.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Warning">M8,2.2 L14.6,13.6 H1.4 Z M8,6.4 V9.8 M8,11.8 V11.9</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Compare">M1.5,3.5 H6.5 V12.5 H1.5 Z M9.5,3.5 H14.5 V12.5 H9.5 Z</StreamGeometry>
   <StreamGeometry x:Key="Icon.FitAll">M2,3.5 V12.5 M14,3.5 V12.5 M4.5,8 H11.5 M6.3,6 L4.3,8 L6.3,10 M9.7,6 L11.7,8 L9.7,10</StreamGeometry>
   <StreamGeometry x:Key="Icon.FitSelection">M5,3.5 H3 V12.5 H5 M11,3.5 H13 V12.5 H11 M6,8 H10</StreamGeometry>
   <StreamGeometry x:Key="Icon.Minimize">M4,8.5 H12</StreamGeometry>

@@ -8,18 +8,18 @@ namespace MemeClip.App.Services;
 /// <summary>Accès à Windows depuis les modèles de vue : fichiers, presse-papiers, Explorateur.</summary>
 public sealed class Desktop(TopLevel window)
 {
-    public async Task<string?> PickExportFileAsync(string suggestedName, string? folder)
+    public async Task<string?> PickExportFileAsync(string suggestedName, string? folder, bool gif)
     {
         var start = folder is not null && Directory.Exists(folder)
             ? await window.StorageProvider.TryGetFolderFromPathAsync(folder)
             : await window.StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Videos);
         var file = await window.StorageProvider.SaveFilePickerAsync(new()
         {
-            Title = "Enregistrer le clip",
+            Title = gif ? "Enregistrer le GIF" : "Enregistrer le clip",
             SuggestedFileName = suggestedName,
             SuggestedStartLocation = start,
-            DefaultExtension = "mp4",
-            FileTypeChoices = [new("Vidéo MP4") { Patterns = ["*.mp4"] }],
+            DefaultExtension = gif ? "gif" : "mp4",
+            FileTypeChoices = [gif ? new("GIF animé") { Patterns = ["*.gif"] } : new("Vidéo MP4") { Patterns = ["*.mp4"] }],
             ShowOverwritePrompt = true,
         });
         return file?.TryGetLocalPath();

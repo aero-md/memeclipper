@@ -46,6 +46,14 @@ public sealed partial class EditorViewModel : ObservableObject
         Quality = Qualities[0];
         Aspect = Aspects[0];
         Mode = Modes[0];
+        Gif = new(services, desktop, source, Captions, () => new([.. Cuts.Items], ClipLength, FrameSettings, ImageSize(int.MaxValue)));
+        Format = Formats.FirstOrDefault(f => f.Value == services.Settings.Current.Format) ?? Formats[0];
+        Captions.Changed += () => OnPropertyChanged(nameof(OutputSizeText));
+        Gif.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(GifViewModel.Settings) or nameof(GifViewModel.OutputSize)) OnPropertyChanged(nameof(OutputSizeText));
+        };
+        OnFrameChanged();
     }
 
     public SourceVideo Source { get; }
@@ -96,6 +104,8 @@ public sealed partial class EditorViewModel : ObservableObject
         player.Ended -= OnEnded;
         player.WaitingChanged -= OnWaitingChanged;
         Stream.Cancel();
+        Gif.Save();
+        Gif.Close();
         StopWatching();
         _wantsPlay = IsPlaying = false;
         StopResult();
@@ -121,7 +131,7 @@ public sealed partial class EditorViewModel : ObservableObject
         if (Stream.IsRunning || IsStrayJump(_player.Position)) return;
         Position = Math.Min(_player.Position, Duration);
         if (_resultIndex < 0 || !IsPlaying) return;
-        var items = Cuts.Items;
+        var items = ResultItems;
         if (_resultIndex >= items.Count) { StopResult(); return; }
         var current = items[_resultIndex];
         if (Position < current.End.TotalSeconds - Frame / 2) return;
@@ -138,6 +148,7 @@ public sealed partial class EditorViewModel : ObservableObject
     [RelayCommand]
     public void TogglePlay()
     {
+        Gif.Hide();
         if (IsPlaying || _wantsPlay) { PausePlayer(); return; }
         if (_ended || Position >= LastFrame - Frame / 2) SeekTo(0, true);
         _wantsPlay = true;
@@ -149,9 +160,10 @@ public sealed partial class EditorViewModel : ObservableObject
     public void TogglePlayResult()
     {
         if (IsPlayingResult) { PausePlayer(); return; }
-        if (Cuts.Items.Count == 0 || _player is null || Stream.IsRunning) return;
+        if (_player is null || Stream.IsRunning) return;
+        Gif.Hide();
         _wantsPlay = true;
-        SeekTo(Cuts.Items[0].Start.TotalSeconds, true);
+        SeekTo(ResultItems[0].Start.TotalSeconds, true);
         // Flux expiré : il se renouvelle, et la lecture reprend au début du premier passage.
         if (Stream.IsRunning) return;
         _resultIndex = 0;
@@ -179,6 +191,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
     public void StepFrame(int direction)
     {
+        Gif.Hide();
         StopResult();
         _ended = _wantsPlay = false;
         if (RenewIfExpired()) return;
@@ -208,6 +221,7 @@ public sealed partial class EditorViewModel : ObservableObject
 
     private void SeekTo(double seconds, bool exact)
     {
+        Gif.Hide();
         _ended = false;
         Position = Math.Clamp(seconds, 0, LastFrame);
         // Pendant une reprise, la nouvelle vidéo s'ouvrira directement à cette position.
@@ -222,12 +236,12 @@ public sealed partial class EditorViewModel : ObservableObject
     public double SelectedEnd => Cuts.SelectedItem?.End.TotalSeconds ?? 0;
     public string SelectionText => Cuts.Items.Count switch
     {
-        0 => "Aucun passage",
+        0 => "Aucun passage : toute la vidéo sera exportée",
         1 => "Passage",
         var n => $"Passage {Cuts.Selected + 1} sur {n}",
     };
     public string SelectedLengthText => TimeText.Precise(Cuts.SelectedItem?.Duration.TotalSeconds ?? 0);
-    public string TotalText => TimeText.Precise(Cuts.Total.TotalSeconds);
+    public string TotalText => TimeText.Precise(ClipLength);
 
     private void OnCutsChanged()
     {
@@ -238,7 +252,9 @@ public sealed partial class EditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedLengthText));
         OnPropertyChanged(nameof(TotalText));
         RemoveCutCommand.NotifyCanExecuteChanged();
-        ExportCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(IsWholeVideo));
+        OnPropertyChanged(nameof(ExportLabel));
+        Gif.OnCutsChanged();
     }
 
     /// <summary>Un passage vient d'être posé : la frise doit le montrer assez grand pour être ajusté.</summary>
@@ -297,11 +313,11 @@ public sealed partial class EditorViewModel : ObservableObject
     public IReadOnlyList<QualityChoice> Qualities { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FrameSettings), nameof(HasFormat), nameof(OutputSizeText), nameof(FormatHint))]
+    [NotifyPropertyChangedFor(nameof(FrameSettings), nameof(HasFormat), nameof(FormatHint))]
     public partial AspectChoice Aspect { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FrameSettings), nameof(OutputSizeText), nameof(FormatHint))]
+    [NotifyPropertyChangedFor(nameof(FrameSettings), nameof(FormatHint))]
     public partial ModeChoice Mode { get; set; }
 
     [ObservableProperty]
@@ -311,26 +327,15 @@ public sealed partial class EditorViewModel : ObservableObject
     [ObservableProperty][NotifyPropertyChangedFor(nameof(FrameSettings))] public partial double CropX { get; set; } = 0.5;
     [ObservableProperty][NotifyPropertyChangedFor(nameof(FrameSettings))] public partial double CropY { get; set; } = 0.5;
 
+    partial void OnAspectChanged(AspectChoice value) => OnFrameChanged();
+    partial void OnModeChanged(ModeChoice value) => OnFrameChanged();
+    partial void OnCropXChanged(double value) => OnFrameChanged();
+    partial void OnCropYChanged(double value) => OnFrameChanged();
+
     public bool HasFormat => Aspect.Value != OutputAspect.Original;
     public FrameSettings FrameSettings => new(Aspect.Value, Mode.Value, CropX, CropY);
     public string FormatHint => !HasFormat ? "L'image entière, sans changement."
         : Mode.Value == FitMode.Crop ? "Déplace le cadre sur la vidéo." : "Toute l'image, déformée.";
-
-    /// <summary>Taille finale, selon la règle du contrat (plafond sur le petit côté, dimensions paires).</summary>
-    public string OutputSizeText
-    {
-        get
-        {
-            if (_size.Width <= 0) return "";
-            var rect = FrameMath.VisibleRect(FrameSettings, _size.Width, _size.Height);
-            var (w, h) = (rect.Width, rect.Height);
-            if (Mode.Value == FitMode.Stretch) w = h * FrameMath.AspectRatio(Aspect.Value, w, h);
-            var scale = Math.Min(1, Quality.Limit / Math.Min(w, h));
-            return $"{Even(w * scale)} × {Even(h * scale)}";
-        }
-    }
-
-    private static int Even(double v) => Math.Max(2, 2 * (int)Math.Round(v / 2));
 
     private (double, double) SourceSize()
     {
@@ -375,27 +380,6 @@ public sealed partial class EditorViewModel : ObservableObject
     {
         _player?.SetGain(VolumePercent / 100);
         _player?.SetMuted(IsMuted);
-    }
-
-    // Export
-
-    [RelayCommand(CanExecute = nameof(HasSelection))]
-    public async Task ExportAsync()
-    {
-        PausePlayer();
-        var path = await _desktop.PickExportFileAsync(FileNames.FromTitle(Source.Title), _services.Settings.Current.LastFolder);
-        if (path is null || !HasSelection) return;
-        _services.Settings.Update(s => s with { LastFolder = Path.GetDirectoryName(path) });
-        await ExportToAsync(path);
-    }
-
-    public Task ExportToAsync(string path)
-    {
-        var request = new ExportRequest(Source, [.. Cuts.Items], Quality.Value, FrameSettings,
-            IsMuted || !HasAudio ? 0 : VolumePercent / 100, path);
-        var export = new ExportViewModel(_services.Engine, _desktop, request, () => _showOverlay(null), _login, _install);
-        _showOverlay(export);
-        return export.StartAsync();
     }
 
     [RelayCommand] private void Login() => _login();

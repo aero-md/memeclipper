@@ -5,7 +5,7 @@ namespace MemeClip.App.Fake;
 /// <summary>
 /// Moteur factice : lit une vidéo locale et simule délais et progression. Le lien pilote le scénario :
 /// un nom de ClipError fait échouer la lecture du lien (« https://x.com/LoginRequired »), « preview-DiskFull »
-/// l'aperçu, « export-DiskFull » l'export, « multi » donne trois vidéos, « muet » une vidéo sans son,
+/// l'aperçu, « export-DiskFull » l'export, « gif-Network » l'ouverture du rendu GIF, « rendu-Internal » un rendu sur trois, « multi » donne trois vidéos, « muet » une vidéo sans son,
 /// « petit » une source en 480p, « casse » un aperçu illisible.
 /// Avec --remote : « flux » lit la vidéo sur ce serveur, « flux-separe » avec le son à part, « flux-mort » une adresse
 /// introuvable, « flux-expire » un flux périmé au bout de 40 s.
@@ -54,8 +54,14 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
             info.Duration, info.Width, info.Height, source.HasAudio);
     }
 
-    public Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct) =>
-        throw new ClipException(ClipError.Internal, "aperçu GIF : à écrire");
+    public async Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct)
+    {
+        await RunAsync(WorkStage.Downloading, 0, 1, 15, progress, ct, i => $"{i * 2} Mo / 30 Mo", Failure(source.Url, "gif-"));
+        return new FakeGifPreview(options.VideoPath!, segments, TotalOf(source, segments), options, Failure(source.Url, "rendu-"));
+    }
+
+    private static TimeSpan TotalOf(SourceVideo source, IReadOnlyList<ClipSegment> segments) =>
+        segments.Count == 0 ? source.Duration : segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.Duration);
 
     public async Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct)
     {
@@ -76,8 +82,7 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
         }
         finally { File.Delete(part); }
 
-        var duration = request.Segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.Duration);
-        return new(request.OutputPath, new FileInfo(request.OutputPath).Length, duration, request.Source.Width, request.Source.Height);
+        return new(request.OutputPath, new FileInfo(request.OutputPath).Length, TotalOf(request.Source, request.Segments), request.Source.Width, request.Source.Height);
     }
 
     private async Task RunAsync(WorkStage stage, double from, double to, int steps, IProgress<WorkProgress>? progress,

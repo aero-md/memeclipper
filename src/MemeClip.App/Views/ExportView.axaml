@@ -19,7 +19,7 @@
       </StackPanel>
 
       <StackPanel IsVisible="{Binding IsDone}">
-        <TextBlock Classes="heading" FontSize="18" Text="Ton clip est prêt" />
+        <TextBlock Classes="heading" FontSize="18" Text="{Binding DoneTitle}" />
         <TextBlock Text="{Binding FileName}" Margin="0,12,0,0" FontSize="14" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="time muted" Text="{Binding Summary}" Margin="0,4,0,0" />
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,22,0,0">

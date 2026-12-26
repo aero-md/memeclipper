@@ -21,6 +21,13 @@
     <Setter Property="Foreground" Value="{StaticResource Muted}" />
     <Setter Property="TextWrapping" Value="Wrap" />
   </Style>
+  <!-- Avertissement : l'icône attire l'œil, le texte reste lisible. -->
+  <Style Selector="TextBlock.warning">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="17" />
+    <Setter Property="Foreground" Value="{StaticResource Accent}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
   <Style Selector="TextBlock.time">
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
     <Setter Property="FontFeatures" Value="+tnum" />
@@ -60,6 +67,13 @@
   <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.lines">
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Height" Value="46" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
   </Style>
   <Style Selector="TextBox.time">
     <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
