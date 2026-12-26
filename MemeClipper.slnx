@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MemeClipper.App/MemeClipper.App.csproj" />
+    <Project Path="src/MemeClipper.Core/MemeClipper.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MemeClipper.Core.Tests/MemeClipper.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClipper.App.Controls" xmlns:vm="using:MemeClipper.App.ViewModels" xmlns:v="using:MemeClipper.App.Views"
+             x:Class="MemeClipper.App.Views.HomeView" x:DataType="vm:HomeViewModel" x:Name="Page" Classes="arrives">
+  <ScrollViewer>
+    <StackPanel Width="640" VerticalAlignment="Center" Margin="0,24,0,64">
+      <TextBlock Classes="title" Text="Colle un lien, garde le bon moment." />
+
+      <!-- Le champ reprend la forme d'un passage de la frise : ce qui est entre les deux poignées est gardé. -->
+      <Grid ColumnDefinitions="Auto,*,Auto" Height="56" Margin="0,24,0,0">
+        <Border Width="12" CornerRadius="4,0,0,4" Background="{StaticResource Accent}">
+          <Border Width="2" Height="16" CornerRadius="1" Background="{StaticResource OnAccent}" />
+        </Border>
+        <Border Grid.Column="1" Background="{StaticResource InkField}" BorderBrush="{StaticResource Accent}" BorderThickness="0,1.5">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox x:Name="UrlBox" Classes="bare" Text="{Binding Url}" PlaceholderText="https://"
+                     IsReadOnly="{Binding Operation.IsRunning}" FontSize="16" Padding="14,0"
+                     AutomationProperties.Name="Lien de la vidéo">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding OpenCommand}" /></TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="1" Classes="primary" Content="Ouvrir" Command="{Binding OpenCommand}"
+                    IsVisible="{Binding !Operation.IsRunning}" Margin="8" Padding="20,0" />
+            <Button Grid.Column="1" Content="Annuler" Command="{Binding Operation.CancelCommand}"
+                    IsVisible="{Binding Operation.IsRunning}" Background="{StaticResource InkHover}" Margin="8" Padding="20,0" />
+          </Grid>
+        </Border>
+        <Border Grid.Column="2" Width="12" CornerRadius="0,4,4,0" Background="{StaticResource Accent}">
+          <Border Width="2" Height="16" CornerRadius="1" Background="{StaticResource OnAccent}" />
+        </Border>
+      </Grid>
+
+      <Panel Margin="0,18,0,0" MinHeight="96">
+        <StackPanel x:Name="Hint" Spacing="4">
+          <TextBlock Text="YouTube, X / Twitter, Instagram, TikTok et les rediffusions Twitch." Classes="muted" FontSize="14" />
+          <TextBlock Text="Ctrl+V suffit, où que tu sois sur cet écran." Classes="muted" FontSize="14" />
+        </StackPanel>
+        <v:ProgressLine DataContext="{Binding Operation}" IsVisible="{Binding IsRunning}" />
+        <v:ErrorView x:Name="Error" DataContext="{Binding Operation.Error}"
+                     LoginCommand="{Binding #Page.((vm:HomeViewModel)DataContext).LoginCommand}"
+                     InstallCommand="{Binding #Page.((vm:HomeViewModel)DataContext).InstallCommand}"
+                     CopyCommand="{Binding #Page.((vm:HomeViewModel)DataContext).CopyDetailsCommand}" />
+        <StackPanel x:Name="ChoicePanel" Spacing="10">
+          <TextBlock Text="Ce lien contient plusieurs vidéos. Laquelle ?" FontSize="14" />
+          <ItemsControl ItemsSource="{Binding Choices}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:VideoChoice">
+                <Button Classes="quiet" Padding="8" Margin="-8,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Command="{Binding $parent[ItemsControl].((vm:HomeViewModel)DataContext).ChooseCommand}" CommandParameter="{Binding}">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <Border Width="96" Height="54" CornerRadius="3" Background="{StaticResource InkField}" ClipToBounds="True">
+                      <Panel>
+                        <TextBlock Classes="time muted" Text="{Binding Number}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                      </Panel>
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Classes="time muted" Text="{Binding Length}" VerticalAlignment="Center" FontSize="14" />
+                  </Grid>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Panel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

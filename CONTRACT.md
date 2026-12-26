@@ -1,25 +1,26 @@
-# MemeClip : contrat entre moteur et interface
+# MemeClipper : contrat entre moteur et interface
 
 Appli de bureau Windows x64, native (aucun moteur web), partageable : clipper des moments de vidéos YouTube, X/Twitter, Instagram, TikTok et Twitch (rediffusions publiques) pour en faire des mèmes.
 
-Le code fait foi : `src/MemeClip.Core/Contracts/`. Seul le chef d'équipe modifie ce dossier et ce fichier.
+Le code fait foi : `src/MemeClipper.Core/Contracts/`. Tout changement de ce dossier touche les deux côtés.
 
 ## Zones
 
-| Zone | Qui |
+| Zone | Rôle |
 |---|---|
-| `src/MemeClip.Core/` (hors `Contracts/`), `tests/` | moteur |
-| `src/MemeClip.App/` | interface |
-| racine, `Contracts/`, `tools/`, `native/` | chef |
+| `src/MemeClipper.Core/` | moteur, API publique dans `Contracts/` |
+| `src/MemeClipper.App/` | interface |
+| `tests/` | tests du moteur |
+| `tools/` | binaires natifs et publication |
 
-`MemeClip.Core` ne dépend ni d'Avalonia ni de libmpv. L'interface ne lance jamais yt-dlp ni ffmpeg elle-même.
+`MemeClipper.Core` ne dépend ni d'Avalonia ni de libmpv. L'interface ne lance jamais yt-dlp ni ffmpeg elle-même.
 
 ## Points d'entrée
 
-- `MemeClip.Core.ClipEngine : IClipEngine`, constructeur `ClipEngine(IToolchain toolchain)`
-- `MemeClip.Core.Toolchain : IToolchain`, constructeur sans paramètre
+- `MemeClipper.Core.ClipEngine : IClipEngine`, constructeur `ClipEngine(IToolchain toolchain)`
+- `MemeClipper.Core.Toolchain : IToolchain`, constructeur sans paramètre
 
-L'interface travaille sur ses propres `FakeClipEngine` / `FakeToolchain` (option `--fake`) tant que le moteur n'est pas livré. Le chef fait le branchement.
+`FakeClipEngine` et `FakeToolchain` (option `--fake`) remplacent le moteur pour travailler l'interface sans réseau. Le branchement se fait dans `Services/AppServices.cs`.
 
 ## Règles
 
@@ -35,9 +36,9 @@ L'interface travaille sur ses propres `FakeClipEngine` / `FakeToolchain` (option
 - Sans passage (`Segments` vide) : toute la vidéo. L'interface prévient avant de lancer.
 - Bandes de légende : elles s'ajoutent à l'image, qui garde sa taille. L'interface dessine le texte une seule fois, pour l'aperçu comme pour le PNG donné au moteur. Aucun texte n'est rendu par ffmpeg.
 - GIF : `gifski.exe` est livré à côté de l'appli (`native/`, hors dépôt), pas installé par `Toolchain`. gifski est l'encodeur par défaut, ffmpeg (palette) le second. gifski est un processus séparé (AGPL) : ne pas le lier en bibliothèque.
-- Cache et outils : `%LOCALAPPDATA%\MemeClip\` (`cache\`, `tools\`). Réglages de l'interface : `settings.json` au même endroit.
-- Cookies : jamais copiés, journalisés ni envoyés ailleurs qu'à yt-dlp.
+- Cache et outils : `%LOCALAPPDATA%\MemeClipper\` (`cache\`, `tools\`). Réglages de l'interface : `settings.json` au même endroit.
+- Cookies : jamais conservés, journalisés ni envoyés ailleurs qu'à yt-dlp. Un `cookies.txt` passe par une copie temporaire, supprimée à la fin, car yt-dlp réécrit le fichier qu'il reçoit.
 
 ## Style de code
 
-C# 14, nullable activé, zéro avertissement. Commentaires en français, rares, sur le pourquoi. Pas de paquet NuGet ajouté sans accord du chef.
+C# 14, nullable activé, zéro avertissement. Commentaires en français, rares, sur le pourquoi. Le moins de paquets NuGet possible.

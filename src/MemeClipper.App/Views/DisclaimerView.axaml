@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClipper.App.Controls" xmlns:vm="using:MemeClipper.App.ViewModels" xmlns:v="using:MemeClipper.App.Views"
+             x:Class="MemeClipper.App.Views.DisclaimerView" x:DataType="vm:DisclaimerViewModel" Classes="arrives">
+  <StackPanel Width="520" VerticalAlignment="Center" Margin="0,0,0,40">
+    <TextBlock Classes="title" Text="Avant de commencer" />
+    <TextBlock Classes="body" Margin="0,18,0,0"
+               Text="Il est interdit d'utiliser le contenu de quelqu'un d'autre sans son accord. Demande avant de clipper, et cite l'auteur." />
+    <TextBlock Classes="body" Margin="0,12,0,0"
+               Text="Tu es responsable de ce que tu télécharges et de ce que tu publies. MemeClipper ne vérifie pas tes droits à ta place." />
+    <Button x:Name="Accept" Classes="primary" Content="J'ai compris et j'accepte" Command="{Binding AcceptCommand}"
+            HorizontalAlignment="Left" Margin="0,28,0,0" MinHeight="40" Padding="22,0" />
+  </StackPanel>
+</UserControl>

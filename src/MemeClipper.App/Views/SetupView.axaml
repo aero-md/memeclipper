@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClipper.App.Controls" xmlns:vm="using:MemeClipper.App.ViewModels" xmlns:v="using:MemeClipper.App.Views"
+             x:Class="MemeClipper.App.Views.SetupView" x:DataType="vm:SetupViewModel" x:Name="Page" Classes="arrives" Focusable="True">
+  <StackPanel Width="520" VerticalAlignment="Center" Margin="0,0,0,40">
+    <TextBlock Classes="title" Text="Il manque quelques outils" />
+    <TextBlock Classes="body muted" Margin="0,14,0,28"
+               Text="MemeClipper télécharge yt-dlp, ffmpeg et deno dans son propre dossier : environ 275 Mo, une seule fois." />
+    <StackPanel IsVisible="{Binding Operation.IsRunning}" Spacing="18">
+      <v:ProgressLine DataContext="{Binding Operation}" />
+      <Button Content="Annuler" Command="{Binding Operation.CancelCommand}" HorizontalAlignment="Left" />
+    </StackPanel>
+    <v:ErrorView CopyCommand="{Binding #Page.((vm:SetupViewModel)DataContext).CopyDetailsCommand}" DataContext="{Binding Operation.Error}" IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,0,0,20" />
+    <Button Classes="primary" Content="{Binding Operation.Error, Converter={x:Static v:Converters.InstallLabel}}" Command="{Binding InstallCommand}" IsVisible="{Binding !Operation.IsRunning}"
+            HorizontalAlignment="Left" MinHeight="40" Padding="22,0" />
+  </StackPanel>
+</UserControl>

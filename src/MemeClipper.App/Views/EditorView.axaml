@@ -1,0 +1,211 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClipper.App.Controls" xmlns:vm="using:MemeClipper.App.ViewModels" xmlns:v="using:MemeClipper.App.Views" xmlns:p="using:MemeClipper.App.Playback"
+             x:Class="MemeClipper.App.Views.EditorView" x:DataType="vm:EditorViewModel" Focusable="True">
+  <Grid RowDefinitions="*,Auto">
+    <Grid ColumnDefinitions="*,280">
+      <Grid RowDefinitions="*,Auto" Margin="20,4,20,0">
+        <c:VideoStage x:Name="Stage" Frame="{Binding FrameSettings}" MediaWidth="{Binding MediaWidth}" MediaHeight="{Binding MediaHeight}"
+                      TopBand="{Binding Captions.Top.HeightRatio}" BottomBand="{Binding Captions.Bottom.HeightRatio}" IsEnabled="{Binding !Gif.IsShown}">
+          <p:VideoView x:Name="Video" />
+          <c:CropFrame x:Name="Crop" Frame="{Binding FrameSettings}" HidesOutside="{Binding IsPlayingResult}"
+                       BorderBrush="{StaticResource Paper}" OutsideBrush="{StaticResource Ink}"
+                       AutomationProperties.Name="Cadre de l'image, à déplacer avec les flèches" />
+          <c:CaptionView x:Name="TopBand" IsTop="True" Layout="{Binding Captions.Top.Layout}" IsVisible="{Binding Captions.Top.IsOn}"
+                         GripBrush="{StaticResource Accent}" AutomationProperties.Name="Bande en haut, hauteur à régler avec les flèches" />
+          <c:CaptionView x:Name="BottomBand" Layout="{Binding Captions.Bottom.Layout}" IsVisible="{Binding Captions.Bottom.IsOn}"
+                         GripBrush="{StaticResource Accent}" AutomationProperties.Name="Bande en bas, hauteur à régler avec les flèches" />
+        </c:VideoStage>
+        <Border Background="{StaticResource Ink}" IsVisible="{Binding PlayerError, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <v:ErrorView DataContext="{Binding PlayerError}" MaxWidth="440" VerticalAlignment="Center"
+                       LoginCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).LoginCommand}"
+                       InstallCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).InstallCommand}"
+                       RetryCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).RetryPreviewCommand}"
+                       CopyCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).CopyDetailsCommand}" />
+        </Border>
+        <ProgressBar IsIndeterminate="{Binding IsWaiting}" IsVisible="{Binding IsWaiting}" VerticalAlignment="Bottom"
+                     AutomationProperties.Name="Chargement de l'image" />
+        <Border IsVisible="{Binding Stream.IsRunning}" Background="{StaticResource InkRaised}" CornerRadius="6" Padding="20,16"
+                Width="380" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel Spacing="14">
+            <v:ProgressLine DataContext="{Binding Stream}" />
+            <Button Content="Annuler" Command="{Binding Stream.CancelCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,*" Height="52">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="6">
+            <c:TimeBox x:Name="PositionBox" Classes="time" Width="112" FontSize="17" Seconds="{Binding Position}" Step="{Binding FrameDuration}"
+                       ToolTip.Tip="Taper un temps pour y aller (1:32:10)" AutomationProperties.Name="Position" />
+            <TextBlock Classes="time muted" Text="{Binding DurationText, StringFormat='/ {0}'}" FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button Classes="quiet icon" Command="{Binding PreviousFrameCommand}" ToolTip.Tip="Image précédente (Gauche)" AutomationProperties.Name="Image précédente">
+              <c:Icon Data="{StaticResource Icon.PreviousFrame}" />
+            </Button>
+            <Button Classes="icon" Width="48" Command="{Binding TogglePlayCommand}" ToolTip.Tip="Lire ou mettre en pause (Espace)" AutomationProperties.Name="Lire ou mettre en pause">
+              <Panel>
+                <c:Icon Data="{StaticResource Icon.Play}" Filled="True" IsVisible="{Binding !IsPlaying}" />
+                <c:Icon Data="{StaticResource Icon.Pause}" Filled="True" IsVisible="{Binding IsPlaying}" />
+              </Panel>
+            </Button>
+            <Button Classes="quiet icon" Command="{Binding NextFrameCommand}" ToolTip.Tip="Image suivante (Droite)" AutomationProperties.Name="Image suivante">
+              <c:Icon Data="{StaticResource Icon.NextFrame}" />
+            </Button>
+          </StackPanel>
+          <Button Grid.Column="2" Classes="quiet" Command="{Binding TogglePlayResultCommand}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                  ToolTip.Tip="Lit ce qui sera exporté (R)">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:Icon Data="{StaticResource Icon.Result}" />
+              <TextBlock Text="Lire le résultat" IsVisible="{Binding !IsPlayingResult}" />
+              <TextBlock Text="Arrêter" IsVisible="{Binding IsPlayingResult}" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- Posé sur la vidéo sans la retirer : elle garde son lecteur et sa position. -->
+        <v:GifPanel Grid.RowSpan="2" DataContext="{Binding Gif}" IsVisible="{Binding IsShown}" />
+      </Grid>
+
+      <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" Margin="0,4,16,0">
+        <ListBox Classes="segments" Margin="0,0,4,10" AutomationProperties.Name="Réglages">
+          <ListBoxItem x:Name="ImageTab" Content="Image" IsSelected="True" />
+          <ListBoxItem x:Name="CaptionTab" Content="Légende" />
+          <ListBoxItem x:Name="FileTab" Content="Fichier" />
+        </ListBox>
+        <ScrollViewer Grid.Row="1">
+          <Panel Margin="0,0,4,0">
+            <StackPanel Spacing="8" IsVisible="{Binding #ImageTab.IsSelected}">
+              <TextBlock Classes="heading" Text="Format" />
+              <ListBox Classes="segments" ItemsSource="{Binding Aspects}" SelectedItem="{Binding Aspect}" AutomationProperties.Name="Format">
+                <ListBox.Styles>
+                  <Style Selector="ListBoxItem" x:DataType="vm:AspectChoice"><Setter Property="AutomationProperties.Name" Value="{Binding Label}" /></Style>
+                </ListBox.Styles>
+                <ListBox.ItemTemplate>
+                  <DataTemplate DataType="vm:AspectChoice">
+                    <StackPanel Height="50" Spacing="4">
+                      <c:Icon Data="{Binding Icon}" Width="20" Height="20" Margin="0,5,0,0" />
+                      <TextBlock Text="{Binding Label}" FontSize="11" HorizontalAlignment="Center" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <ListBox Classes="segments" ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" IsEnabled="{Binding HasFormat}"
+                       DisplayMemberBinding="{Binding Label, DataType=vm:ModeChoice}" AutomationProperties.Name="Adapter l'image" />
+              <TextBlock Classes="note" Text="{Binding FormatHint}" />
+            </StackPanel>
+
+            <StackPanel Spacing="10" IsVisible="{Binding #CaptionTab.IsSelected}">
+              <v:CaptionEditor x:Name="TopCaption" DataContext="{Binding Captions.Top}" />
+              <v:CaptionEditor x:Name="BottomCaption" DataContext="{Binding Captions.Bottom}" />
+            </StackPanel>
+
+            <StackPanel Spacing="10" IsVisible="{Binding #FileTab.IsSelected}">
+              <ListBox Classes="segments" ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}"
+                       DisplayMemberBinding="{Binding Label, DataType=vm:FormatChoice}" AutomationProperties.Name="Format du fichier" />
+
+              <StackPanel Spacing="16" IsVisible="{Binding IsMp4}">
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="heading" Text="Qualité" />
+                  <ListBox Classes="segments qualities" ItemsSource="{Binding Qualities}" SelectedItem="{Binding Quality}"
+                           DisplayMemberBinding="{Binding Label, DataType=vm:QualityChoice}" AutomationProperties.Name="Qualité">
+                    <ListBox.Styles>
+                      <Style Selector="ListBoxItem" x:DataType="vm:QualityChoice"><Setter Property="IsEnabled" Value="{Binding IsEnabled}" /></Style>
+                    </ListBox.Styles>
+                  </ListBox>
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="heading" Text="Son" />
+                    <TextBlock Grid.Column="1" Classes="time muted" Text="{Binding VolumeText}" VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsEnabled="{Binding HasAudio}">
+                    <Button Classes="quiet icon" Margin="-8,0,0,0" Command="{Binding ToggleMuteCommand}" ToolTip.Tip="Couper le son (M)" AutomationProperties.Name="Couper le son">
+                      <Panel>
+                        <c:Icon Data="{StaticResource Icon.Sound}" IsVisible="{Binding !IsMuted}" />
+                        <c:Icon Data="{StaticResource Icon.Muted}" IsVisible="{Binding IsMuted}" />
+                      </Panel>
+                    </Button>
+                    <Slider Grid.Column="1" Minimum="0" Maximum="300" SmallChange="5" LargeChange="25" Value="{Binding VolumePercent}" AutomationProperties.Name="Volume" />
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsGif}">
+                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="2" ColumnSpacing="8">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="84" /><ColumnDefinition /><ColumnDefinition Width="54" /></Grid.ColumnDefinitions>
+                  <TextBlock Text="Compression" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="100" SmallChange="1" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="1"
+                          Value="{Binding Gif.Compression}" ToolTip.Tip="0 : la plus belle image. 100 : le fichier le plus léger." AutomationProperties.Name="Compression" />
+                  <TextBlock Grid.Column="2" Classes="time muted" Text="{Binding Gif.CompressionText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="1" Text="Images" VerticalAlignment="Center" />
+                  <Slider Grid.Row="1" Grid.Column="1" Minimum="5" Maximum="50" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="1"
+                          Value="{Binding Gif.Fps}" ToolTip.Tip="Images par seconde" AutomationProperties.Name="Images par seconde" />
+                  <TextBlock Grid.Row="1" Grid.Column="2" Classes="time muted" Text="{Binding Gif.FpsText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                  <TextBlock Grid.Row="2" Text="Largeur" VerticalAlignment="Center" />
+                  <Slider Grid.Row="2" Grid.Column="1" Minimum="{x:Static vm:GifViewModel.MinWidth}" Maximum="{Binding Gif.MaxWidth}" SmallChange="2" LargeChange="40"
+                          Value="{Binding Gif.Width}" ToolTip.Tip="Largeur du GIF" AutomationProperties.Name="Largeur" />
+                  <TextBlock Grid.Row="2" Grid.Column="2" Classes="time muted" Text="{Binding Gif.WidthText}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ListBox Classes="segments" ItemsSource="{Binding Gif.Encoders}" SelectedItem="{Binding Gif.Encoder}"
+                           DisplayMemberBinding="{Binding Label, DataType=vm:EncoderChoice}" AutomationProperties.Name="Encodeur" />
+                  <Button Grid.Column="1" Classes="quiet" Classes.on="{Binding Gif.IsComparing}" Padding="10,0" Command="{Binding CompareRendersCommand}" ToolTip.Tip="Voir gifski et ffmpeg côte à côte" AutomationProperties.Name="Comparer les encodeurs">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><c:Icon Data="{StaticResource Icon.Compare}" /><TextBlock Text="Comparer" /></StackPanel>
+                  </Button>
+                </Grid>
+                <Button HorizontalAlignment="Stretch" Content="Voir le rendu" Command="{Binding ShowRenderCommand}" IsVisible="{Binding !Gif.IsShown}" />
+                <TextBlock Classes="warning" Text="{Binding Gif.LengthWarning}" IsVisible="{Binding Gif.IsHuge}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Classes="note" Text="{Binding Gif.ExcerptHint}" IsVisible="{Binding Gif.ExcerptHint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+
+        <StackPanel Grid.Row="2" Spacing="6" Margin="0,8,4,4">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="muted" Text="{Binding Format.Label}" />
+            <TextBlock Grid.Column="1" Classes="time muted" Text="{Binding OutputSizeText}" ToolTip.Tip="Taille du fichier exporté, bandes comprises" />
+          </Grid>
+          <Button Classes="primary" HorizontalAlignment="Stretch" MinHeight="42" Command="{Binding ExportCommand}" ToolTip.Tip="Ctrl+E" AutomationProperties.Name="{Binding ExportLabel}">
+            <TextBlock Text="{Binding ExportLabel}" FontSize="14" />
+          </Button>
+          <TextBlock Classes="note" Text="N'utilise pas le contenu d'autrui sans son accord. Tu es responsable de ce que tu publies." />
+        </StackPanel>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="1" Background="{StaticResource InkRaised}" Padding="20,12,20,10">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+        <c:Timeline x:Name="Frieze" Height="98" Cuts="{Binding Cuts}" Position="{Binding Position}" Follows="{Binding IsPlaying}"
+                    FrameDuration="{Binding FrameDuration}" FontFamily="{StaticResource DisplayFont}"
+                    Accent="{StaticResource Accent}" Rail="{StaticResource InkField}" Tick="{StaticResource Tick}"
+                    Label="{StaticResource Muted}" Head="{StaticResource Paper}" Ink="{StaticResource OnAccent}"
+                    AutomationProperties.Name="Frise de la vidéo" />
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding SelectionText}" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasSelection}">
+              <c:TimeBox Classes="time" x:Name="StartBox" Seconds="{Binding SelectedStart}" Step="{Binding FrameDuration}" ToolTip.Tip="Début du passage" AutomationProperties.Name="Début du passage" />
+              <TextBlock Text="à" Classes="muted" VerticalAlignment="Center" />
+              <c:TimeBox Classes="time" x:Name="EndBox" Seconds="{Binding SelectedEnd}" Step="{Binding FrameDuration}" ToolTip.Tip="Fin du passage" AutomationProperties.Name="Fin du passage" />
+              <Button Classes="quiet" Padding="10,0" Content="Début ici" Command="{Binding MarkStartCommand}" ToolTip.Tip="Placer le début sur l'image affichée (I)" />
+              <Button Classes="quiet" Padding="10,0" Content="Fin ici" Command="{Binding MarkEndCommand}" ToolTip.Tip="Placer la fin après l'image affichée (O)" />
+            </StackPanel>
+            <Button Classes="quiet" Padding="10,0" Command="{Binding AddCutCommand}" ToolTip.Tip="Ajouter un passage à la tête de lecture (N)">
+              <StackPanel Orientation="Horizontal" Spacing="6"><c:Icon Data="{StaticResource Icon.Plus}" /><TextBlock Text="Ajouter" /></StackPanel>
+            </Button>
+            <Button Classes="quiet icon" Command="{Binding RemoveCutCommand}" ToolTip.Tip="Supprimer le passage (Suppr)" AutomationProperties.Name="Supprimer le passage">
+              <c:Icon Data="{StaticResource Icon.Trash}" />
+            </Button>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2">
+            <TextBlock Text="Durée du clip" Classes="muted" VerticalAlignment="Center" />
+            <TextBlock Classes="time" Text="{Binding TotalText}" FontSize="17" VerticalAlignment="Center" Margin="8,2,16,0" />
+            <Button Classes="quiet icon" Click="ZoomOut" ToolTip.Tip="Dézoomer (-)" AutomationProperties.Name="Dézoomer"><c:Icon Data="{StaticResource Icon.Minus}" /></Button>
+            <Button Classes="quiet icon" Click="ZoomIn" ToolTip.Tip="Zoomer (+, ou la molette)" AutomationProperties.Name="Zoomer"><c:Icon Data="{StaticResource Icon.Plus}" /></Button>
+            <Button Classes="quiet icon" Click="ShowSelection" ToolTip.Tip="Cadrer le passage" AutomationProperties.Name="Cadrer le passage"><c:Icon Data="{StaticResource Icon.FitSelection}" /></Button>
+            <Button Classes="quiet icon" Click="ShowAll" ToolTip.Tip="Voir toute la vidéo" AutomationProperties.Name="Voir toute la vidéo"><c:Icon Data="{StaticResource Icon.FitAll}" /></Button>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

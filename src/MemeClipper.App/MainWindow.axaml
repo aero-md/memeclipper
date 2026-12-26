@@ -1,0 +1,54 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:MemeClipper.App.Controls"
+        xmlns:vm="using:MemeClipper.App.ViewModels"
+        x:Class="MemeClipper.App.MainWindow" x:DataType="vm:MainViewModel"
+        Title="MemeClipper" Icon="/Assets/icon.ico"
+        Width="1180" Height="760" MinWidth="900" MinHeight="580"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource Ink}" Foreground="{StaticResource Paper}"
+        FontFamily="{StaticResource TextFont}" FontSize="13"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        WindowDrawnDecorations.TitleBarDecorations="None">
+  <Grid x:Name="Root" RowDefinitions="40,*">
+    <Grid ColumnDefinitions="Auto,*,Auto" WindowDecorationProperties.ElementRole="TitleBar" Background="Transparent">
+      <StackPanel Orientation="Horizontal" Spacing="6" Margin="4,0,0,0">
+        <Button Classes="quiet icon" Command="{Binding GoBackCommand}" IsVisible="{Binding CanGoBack}"
+                WindowDecorationProperties.ElementRole="User" VerticalAlignment="Center"
+                ToolTip.Tip="Ouvrir un autre lien" AutomationProperties.Name="Ouvrir un autre lien">
+          <c:Icon Data="{StaticResource Icon.Back}" />
+        </Button>
+        <c:Icon Data="{StaticResource Icon.Mark}" TextElement.Foreground="{StaticResource Accent}"
+                Margin="12,0,2,0" IsVisible="{Binding !CanGoBack}" />
+        <TextBlock Classes="heading" Text="MemeClipper" VerticalAlignment="Center" IsVisible="{Binding !CanGoBack}" />
+      </StackPanel>
+      <TextBlock Grid.Column="1" Text="{Binding Title}" Classes="muted" VerticalAlignment="Center"
+                 Margin="8,0,16,0" TextTrimming="CharacterEllipsis" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal">
+        <Button Classes="quiet icon" Command="{Binding OpenSettingsPanelCommand}" IsVisible="{Binding CanOpenSettings}"
+                WindowDecorationProperties.ElementRole="User" Margin="0,0,6,0" VerticalAlignment="Center"
+                ToolTip.Tip="Réglages" AutomationProperties.Name="Réglages">
+          <c:Icon Data="{StaticResource Icon.Settings}" />
+        </Button>
+        <Button x:Name="MinimizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MinimizeButton" AutomationProperties.Name="Réduire">
+          <c:Icon Data="{StaticResource Icon.Minimize}" />
+        </Button>
+        <Button x:Name="MaximizeButton" Classes="caption" WindowDecorationProperties.ElementRole="MaximizeButton" AutomationProperties.Name="Agrandir">
+          <c:Icon x:Name="MaximizeIcon" Data="{StaticResource Icon.Maximize}" />
+        </Button>
+        <Button x:Name="CloseButton" Classes="caption" WindowDecorationProperties.ElementRole="CloseButton" AutomationProperties.Name="Fermer">
+          <c:Icon Data="{StaticResource Icon.Close}" />
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding Page}"
+                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+
+    <Border Grid.Row="1" Background="{StaticResource Scrim}" Classes="arrives"
+            IsVisible="{Binding Overlay, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <ContentControl x:Name="OverlayHost" Content="{Binding Overlay}" KeyboardNavigation.TabNavigation="Cycle"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:c="using:MemeClipper.App.Controls" xmlns:vm="using:MemeClipper.App.ViewModels" xmlns:v="using:MemeClipper.App.Views" xmlns:s="using:MemeClipper.App.Services"
+             x:Class="MemeClipper.App.Views.ErrorView" x:DataType="s:ErrorInfo" x:Name="Self">
+  <StackPanel Spacing="14">
+    <TextBlock Classes="body" Text="{Binding Message}" AutomationProperties.LiveSetting="Assertive" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button Classes="primary" Content="Choisir une connexion" IsVisible="{Binding OffersLogin}" Command="{Binding #Self.LoginCommand}" />
+      <Button Classes="primary" Content="Installer les outils" IsVisible="{Binding OffersInstall}" Command="{Binding #Self.InstallCommand}" />
+      <Button Content="Réessayer" Command="{Binding #Self.RetryCommand}"
+              IsVisible="{Binding #Self.RetryCommand, Converter={x:Static ObjectConverters.IsNotNull}}" />
+      <Button x:Name="Toggle" Classes="quiet" Content="Détails" IsVisible="{Binding HasDetails}" Click="ToggleDetails" />
+    </StackPanel>
+    <Border x:Name="DetailsPane" IsVisible="False" Background="{StaticResource InkRaised}" CornerRadius="4" Padding="12">
+      <Grid RowDefinitions="*,Auto" RowSpacing="8">
+        <ScrollViewer MaxHeight="140">
+          <SelectableTextBlock Text="{Binding Details}" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+        </ScrollViewer>
+        <Button Grid.Row="1" Classes="link" Content="Copier" HorizontalAlignment="Left" Command="{Binding #Self.CopyCommand}" />
+      </Grid>
+    </Border>
+  </StackPanel>
+</UserControl>

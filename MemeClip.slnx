@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/MemeClip.App/MemeClip.App.csproj" />
-    <Project Path="src/MemeClip.Core/MemeClip.Core.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/MemeClip.Core.Tests/MemeClip.Core.Tests.csproj" />
-  </Folder>
-</Solution>

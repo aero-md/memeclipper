@@ -1,0 +1,33 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MemeClipper.App.ViewModels"
+             xmlns:v="using:MemeClipper.App.Views"
+             x:Class="MemeClipper.App.App"
+             Name="MemeClipper"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Styles/Theme.axaml" />
+        <ResourceInclude Source="/Styles/Icons.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Dark" Accent="#F5C84B" RegionColor="#15171C" ErrorText="#ECE9E1" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="/Styles/Controls.axaml" />
+  </Application.Styles>
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:DisclaimerViewModel"><v:DisclaimerView /></DataTemplate>
+    <DataTemplate DataType="vm:SetupViewModel"><v:SetupView /></DataTemplate>
+    <DataTemplate DataType="vm:HomeViewModel"><v:HomeView /></DataTemplate>
+    <DataTemplate DataType="vm:EditorViewModel"><v:EditorView /></DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel"><v:SettingsView /></DataTemplate>
+    <DataTemplate DataType="vm:ConfirmViewModel"><v:ConfirmView /></DataTemplate>
+    <DataTemplate DataType="vm:ExportViewModel"><v:ExportView /></DataTemplate>
+  </Application.DataTemplates>
+</Application>
