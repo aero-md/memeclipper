@@ -14,7 +14,7 @@ internal static class EncoderArguments
     public static IEnumerable<string> Inputs(IReadOnlyList<SegmentCut> cuts, BandImages bands, FrameRate rate, string workFolder)
     {
         foreach (var cut in cuts)
-            foreach (var argument in (string[])["-ss", ExportPlan.N(cut.Seek), "-t", ExportPlan.N(cut.Lead + cut.Frames / rate.Value + 1),
+            foreach (var argument in (string[])["-ss", ExportPlan.N(cut.Seek), "-t", ExportPlan.N(cut.Lead + cut.SourceSeconds(rate) + 1),
                          "-i", Path.GetRelativePath(workFolder, cut.Part.Path)])
                 yield return argument;
         foreach (var band in bands.All)

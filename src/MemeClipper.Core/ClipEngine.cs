@@ -130,7 +130,7 @@ public sealed class ClipEngine : IClipEngine
             var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), new(tools.FFprobe), folder).FetchAsync(
                 source, excerpt, GifPlan.PreviewHeight(source), sound: false, reporter.Slice(WorkStage.Downloading, 0, EncodeShare), ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            var preview = new GifPreview(new(tools.FFmpeg, _gifski), cuts, folder, complete ? null : GifPlan.Total(source, segments), _freeSpace);
+            var preview = new GifPreview(new(tools.FFmpeg, _gifski), complete ? cuts : GifPlan.Limit(cuts), folder, complete ? null : GifPlan.Total(source, segments), _freeSpace);
             reporter.Report(WorkStage.Finalizing, 1);
             return preview;
         }
@@ -172,7 +172,7 @@ public sealed class ClipEngine : IClipEngine
         reporter.Report(WorkStage.Downloading, null);
         var cuts = await new SegmentFetcher(_createDownloader(tools, Cookies), probe, folder).FetchAsync(
             request.Source, request.Segments, HeightToFetch(request), sound: request.Gif is null && request.Volume > 0,
-            reporter.Slice(WorkStage.Downloading, 0, DownloadShare), ct).ConfigureAwait(false);
+            reporter.Slice(WorkStage.Downloading, 0, DownloadShare), ct, request.Gif is null ? request.FreezeSound : FreezeSound.Silence).ConfigureAwait(false);
 
         reporter.Report(WorkStage.Encoding, DownloadShare);
         var slice = reporter.Slice(WorkStage.Encoding, DownloadShare, EncodeShare);

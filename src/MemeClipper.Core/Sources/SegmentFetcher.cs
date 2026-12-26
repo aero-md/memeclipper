@@ -10,7 +10,7 @@ internal sealed class SegmentFetcher(IDownloader downloader, MediaProbe probe, W
 
     /// <param name="segments">Vide = toute la vidéo.</param>
     public async Task<IReadOnlyList<SegmentCut>> FetchAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, int? height, bool sound,
-        Action<double, string?> progress, CancellationToken ct)
+        Action<double, string?> progress, CancellationToken ct, FreezeSound freezeSound = FreezeSound.Silence)
     {
         if (segments.Count == 0)
         {
@@ -19,9 +19,10 @@ internal sealed class SegmentFetcher(IDownloader downloader, MediaProbe probe, W
             var all = await probe.InspectWholeAsync(file, ct).ConfigureAwait(false);
             return [ExportPlan.Cut(new(TimeSpan.Zero, TimeSpan.FromSeconds(all.End)), all, all.Info.Rate)];
         }
-        var parts = await FetchPartsAsync(source, segments, height, sound, progress, ct).ConfigureAwait(false);
+        var reached = segments.Select(s => ExportPlan.Reach(s, sound ? freezeSound : FreezeSound.Silence, source.Duration)).ToList();
+        var parts = await FetchPartsAsync(source, reached, height, sound, progress, ct).ConfigureAwait(false);
         var rate = parts[0].Info.Rate;
-        return [.. segments.Select(s => ExportPlan.Cut(s, PartFor(s, parts), rate))];
+        return [.. segments.Select(s => ExportPlan.Cut(s, PartFor(s, parts), rate, freezeSound))];
     }
 
     private async Task<IReadOnlyList<MediaPart>> FetchPartsAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, int? height, bool sound,

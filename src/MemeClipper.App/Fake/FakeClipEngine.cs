@@ -61,7 +61,7 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
     }
 
     private static TimeSpan TotalOf(SourceVideo source, IReadOnlyList<ClipSegment> segments) =>
-        segments.Count == 0 ? source.Duration : segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.Duration);
+        segments.Count == 0 ? source.Duration : segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + s.OutputDuration);
 
     public async Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct)
     {

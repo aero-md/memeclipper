@@ -64,7 +64,7 @@ internal static class GifPlan
     public static int? PreviewHeight(SourceVideo source) =>
         ExportPlan.HeightToFetch(source, new(OutputAspect.Original, FitMode.Crop), OutputQuality.P1080);
 
-    /// <summary>Les premières secondes du montage. Complet : rien n'a été retiré.</summary>
+    /// <summary>Ce qu'il faut de la source pour les premières secondes du montage. Complet : rien n'a été retiré.</summary>
     public static (IReadOnlyList<ClipSegment> Segments, bool Complete) TakeExcerpt(IReadOnlyList<ClipSegment> segments)
     {
         var left = Excerpt;
@@ -72,12 +72,30 @@ internal static class GifPlan
         foreach (var segment in segments)
         {
             if (left <= TimeSpan.Zero) return (kept, false);
-            if (segment.Duration > left) return ([.. kept, segment with { End = segment.Start + left }], false);
+            var length = segment.OutputDuration;
+            // Un freeze peut encore dépasser : Limit coupe alors à l'image près.
+            if (length > left) return ([.. kept, segment with { End = segment.Start + Min(segment.Duration, left * segment.Speed) }], false);
             kept.Add(segment);
-            left -= segment.Duration;
+            left -= length;
         }
         return (kept, true);
     }
+
+    /// <summary>Coupe le montage à la durée de l'aperçu.</summary>
+    public static IReadOnlyList<SegmentCut> Limit(IReadOnlyList<SegmentCut> cuts)
+    {
+        var left = (int)Math.Round(Excerpt.TotalSeconds * cuts[0].Part.Info.Rate.Value, MidpointRounding.AwayFromZero);
+        var kept = new List<SegmentCut>();
+        foreach (var cut in cuts)
+        {
+            if (left <= 0) break;
+            kept.Add(cut with { Frames = Math.Min(cut.Frames, left) });
+            left -= cut.Frames;
+        }
+        return kept;
+    }
+
+    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
 
     public static bool FitsExcerpt(SourceVideo source, IReadOnlyList<ClipSegment> segments) =>
         segments.Count > 0 ? TakeExcerpt(segments).Complete : source.Duration > TimeSpan.Zero && source.Duration <= Excerpt;
@@ -87,7 +105,7 @@ internal static class GifPlan
     {
         if (segments.Count == 0) return source.Duration;
         var end = source.Duration > TimeSpan.Zero ? source.Duration : TimeSpan.MaxValue;
-        return segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + (s.End < end ? s.Duration : s.Start < end ? end - s.Start : TimeSpan.Zero));
+        return segments.Aggregate(TimeSpan.Zero, (sum, s) => sum + (s.Start < end ? (s with { End = Min(s.End, end) }).OutputDuration : TimeSpan.Zero));
     }
 
     /// <summary>
