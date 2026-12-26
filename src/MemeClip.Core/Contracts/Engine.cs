@@ -19,6 +19,10 @@ public interface IClipEngine
 
     /// <summary>Récupère les passages en bonne qualité et produit le MP4. Rien ne reste à OutputPath en cas d'échec ou d'annulation.</summary>
     Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct);
+
+    /// <summary>Récupère l'extrait et ouvre un aperçu GIF. À rouvrir si la source ou les passages changent, pas pour un réglage.</summary>
+    /// <param name="segments">Vide = toute la vidéo.</param>
+    Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct);
 }
 
 public interface IToolchain

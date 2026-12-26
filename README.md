@@ -20,7 +20,7 @@ Les stories Instagram demandent un compte : choisir son navigateur ou un `cookie
 .NET 10 et 7-Zip requis.
 
 ```powershell
-.\tools\fetch-libmpv.ps1                                      # une fois
+.\tools\fetch-libmpv.ps1; .\tools\fetch-gifski.ps1           # une fois
 dotnet run --project src/MemeClip.App
 dotnet test tests/MemeClip.Core.Tests --filter "Category!=Network"
 .\tools\publish.ps1                                           # produit le zip

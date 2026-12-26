@@ -54,6 +54,9 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
             info.Duration, info.Width, info.Height, source.HasAudio);
     }
 
+    public Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct) =>
+        throw new ClipException(ClipError.Internal, "aperçu GIF : à écrire");
+
     public async Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct)
     {
         var part = request.OutputPath + ".part";

@@ -10,4 +10,10 @@
     <InternalsVisibleTo Include="MemeClip.Core.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\native\win-x64\gifski.exe" Link="gifski.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\native\win-x64\gifski-LICENSE.txt" Link="gifski-LICENSE.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="..\..\THIRD-PARTY.txt" Link="THIRD-PARTY.txt" CopyToOutputDirectory="Never" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
 </Project>

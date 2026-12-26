@@ -31,7 +31,10 @@ L'interface travaille sur ses propres `FakeClipEngine` / `FakeToolchain` (option
 - Cadre : toujours `FrameMath`, des deux côtés. Dimensions affichées.
 - Dimensions de sortie : paires, sans suréchantillonnage. En Stretch, la hauteur de la source est gardée et la largeur suit le format ; le petit côté est ensuite plafonné par la qualité.
 - Son : gain linéaire 0 à 3, 0 = pas de piste audio. `volume` de mpv suit une courbe cubique, il n'est donc pas égal au gain x 100 : l'aperçu doit sonner comme l'export.
-- Export : MP4 H.264 yuv420p + AAC, faststart.
+- Export : MP4 H.264 yuv420p + AAC, faststart, ou GIF en boucle.
+- Sans passage (`Segments` vide) : toute la vidéo. L'interface prévient avant de lancer.
+- Bandes de légende : elles s'ajoutent à l'image, qui garde sa taille. L'interface dessine le texte une seule fois, pour l'aperçu comme pour le PNG donné au moteur. Aucun texte n'est rendu par ffmpeg.
+- GIF : `gifski.exe` est livré à côté de l'appli (`native/`, hors dépôt), pas installé par `Toolchain`. gifski est l'encodeur par défaut, ffmpeg (palette) le second. gifski est un processus séparé (AGPL) : ne pas le lier en bibliothèque.
 - Cache et outils : `%LOCALAPPDATA%\MemeClip\` (`cache\`, `tools\`). Réglages de l'interface : `settings.json` au même endroit.
 - Cookies : jamais copiés, journalisés ni envoyés ailleurs qu'à yt-dlp.
 

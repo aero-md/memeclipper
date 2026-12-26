@@ -109,6 +109,9 @@ public sealed class ClipEngine : IClipEngine
             (int)Math.Round(info.DisplayWidth), (int)Math.Round(info.DisplayHeight), track.HasAudio, found.Stream);
     }
 
+    public Task<IGifPreview> OpenGifPreviewAsync(SourceVideo source, IReadOnlyList<ClipSegment> segments, IProgress<WorkProgress>? progress, CancellationToken ct) =>
+        throw new ClipException(ClipError.Internal, "aperçu GIF : à écrire");
+
     public Task<ExportResult> ExportAsync(ExportRequest request, IProgress<WorkProgress>? progress, CancellationToken ct) => Failures.GuardAsync(async () =>
     {
         ExportPlan.Validate(request);
