@@ -11,6 +11,7 @@ Lecteur vidéo
   libmpv (libmpv-2.dll), build shinchiro 20261210 : GPL-2.0-or-later, contient FFmpeg et d'autres bibliothèques
     Textes : mpv-Copyright.txt, mpv-GPL-2.0.txt, mpv-LGPL-2.1.txt
     Sources de mpv : https://github.com/mpv-player/mpv/tree/afd386480c27e8556e9fdef503a9ca82ab754d4f
+    Sources de FFmpeg : https://github.com/FFmpeg/FFmpeg/tree/a08586ab6
     Recette et bibliothèques incluses : https://github.com/shinchiro/mpv-winbuild-cmake/tree/20261210
 
 Interface et .NET
