@@ -42,7 +42,7 @@ public interface IToolchain
 
 public enum ClipError
 {
-    UnsupportedUrl, NoVideo, LoginRequired, CookiesUnreadable, Unavailable,
+    UnsupportedUrl, NoVideo, LoginRequired, CookiesUnreadable, Unavailable, Blocked,
     LiveNotSupported, RateLimited, Network, ToolsMissing, DiskFull, OutputNotWritable, Internal,
 }
 

@@ -42,6 +42,14 @@ Dans les réglages, choisis le navigateur où tu es déjà connecté, ou un fich
 
 </details>
 
+<details>
+<summary>Une vidéo bloquée dans ton pays ?</summary>
+<br>
+
+Essaie avec un VPN qui couvre tout le PC, pas seulement le navigateur.
+
+</details>
+
 ## Garde les bons moments
 
 Un passage ou plusieurs, assemblés dans un seul fichier. **Lire le résultat** enchaîne les passages avant l'export. Aucun passage ? Toute la vidéo est exportée, après confirmation.

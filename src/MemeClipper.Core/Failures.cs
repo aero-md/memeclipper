@@ -38,12 +38,17 @@ internal static partial class Failures
         ]),
         // L'extraction a réussi, donc la vidéo existe : c'est l'adresse du média qui a été refusée.
         (ClipError.Network, [MediaRefused]),
+        // La plateforme refuse ce pays, ou un ayant droit a réclamé la vidéo.
+        (ClipError.Blocked,
+        [
+            "your country", "your region", "your location", "geo restriction", "geo-restrict", "claimed content", "on copyright grounds",
+        ]),
         (ClipError.Unavailable,
         [
             "IP address is blocked", "Video not available",
             "Video unavailable", "This video is unavailable", "has been removed", "is not available", "isn't available", "no longer available",
             "HTTP Error 404", "HTTP Error 410", "HTTP Error 403", "Suspended", "suspended", "No status found",
-            "your country", "your region", "account has been terminated", "has been deleted", "does not exist", "DRM protected",
+            "account has been terminated", "has been deleted", "does not exist", "DRM protected",
         ]),
         (ClipError.Network,
         [

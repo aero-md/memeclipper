@@ -4,6 +4,9 @@ public class FailuresTests
 {
     [Theory]
     [InlineData("ERROR: [youtube] x: Video unavailable. This video has been removed by the uploader", ClipError.Unavailable)]
+    [InlineData("ERROR: [youtube] x: Video unavailable. It was blocked due to the claimed content by TF1 (TV Content).", ClipError.Blocked)]
+    [InlineData("ERROR: [youtube] x: Video unavailable. This video contains content from X, who has blocked it in your country on copyright grounds", ClipError.Blocked)]
+    [InlineData("ERROR: [youtube] x: The uploader has not made this video available in your country", ClipError.Blocked)]
     [InlineData("ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video", ClipError.LoginRequired)]
     [InlineData("ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users.", ClipError.LoginRequired)]
     [InlineData("ERROR: [youtube] x: Sign in to confirm you’re not a bot.", ClipError.LoginRequired)]

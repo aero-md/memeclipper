@@ -31,7 +31,7 @@ public sealed partial record ErrorInfo(
     public ErrorInfo AfterUpdate() => !OffersUpdate ? this : this with
     {
         OffersUpdate = false,
-        Message = "yt-dlp est à jour, mais ça ne passe toujours pas. La vidéo est peut-être supprimée, privée, ou bloquée dans ton pays.",
+        Message = "yt-dlp est à jour, mais ça ne passe toujours pas. La vidéo est peut-être supprimée ou privée.",
     };
 
     private static string Sentence(ClipError code) => code switch
@@ -40,7 +40,8 @@ public sealed partial record ErrorInfo(
         ClipError.NoVideo => "Il n'y a pas de vidéo derrière ce lien.",
         ClipError.LoginRequired => "Il faut être connecté pour voir cette vidéo.",
         ClipError.CookiesUnreadable => "Impossible de lire la connexion de ton navigateur. Ferme-le et réessaie, ou choisis Firefox.",
-        ClipError.Unavailable => "Cette vidéo n'est pas disponible : supprimée, privée, ou bloquée dans ton pays. Si elle marche dans ton navigateur, mets à jour yt-dlp.",
+        ClipError.Unavailable => "Cette vidéo n'est pas disponible : supprimée ou privée. Si elle marche dans ton navigateur, mets à jour yt-dlp.",
+        ClipError.Blocked => "Cette vidéo est bloquée dans ton pays. Essaie avec un VPN.",
         ClipError.LiveNotSupported => "C'est un direct. Reviens quand la rediffusion sera en ligne.",
         ClipError.RateLimited => "La plateforme trouve qu'il y a trop de demandes. Réessaie dans quelques minutes.",
         ClipError.Network => "La connexion a échoué. Vérifie ton accès à Internet, puis réessaie.",
