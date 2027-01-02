@@ -35,6 +35,7 @@
     </Border>
     <Border Background="{StaticResource Ink}" IsVisible="{Binding Opening.Error, Converter={x:Static ObjectConverters.IsNotNull}}">
       <v:ErrorView DataContext="{Binding Opening.Error}" MaxWidth="440" VerticalAlignment="Center"
+                   UpdateCommand="{Binding #Panel.((vm:GifViewModel)DataContext).UpdateCommand}"
                    LoginCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).LoginCommand}"
                    InstallCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).InstallCommand}"
                    RetryCommand="{Binding #Panel.((vm:GifViewModel)DataContext).RetryCommand}"

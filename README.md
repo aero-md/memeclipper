@@ -19,6 +19,14 @@ YouTube, X/Twitter, Instagram, TikTok et rediffusions Twitch publiques. Appli Wi
 Windows 10 ou 11, 64 bits.
 
 <details>
+<summary>« Cette vidéo n'est pas disponible », alors qu'elle marche ailleurs ?</summary>
+<br>
+
+Clique sur **Mettre à jour yt-dlp** sous l'erreur : l'appli le met à jour, puis réessaie. Elle le fait aussi toute seule au démarrage quand il a plus de 30 jours.
+
+</details>
+
+<details>
 <summary>« Windows a protégé votre ordinateur » ?</summary>
 <br>
 

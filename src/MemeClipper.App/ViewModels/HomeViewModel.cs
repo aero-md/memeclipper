@@ -8,7 +8,7 @@ using MemeClipper.Core;
 namespace MemeClipper.App.ViewModels;
 
 public sealed partial class HomeViewModel(
-    IClipEngine engine, Desktop desktop, Action<SourceVideo, PreviewMedia> open, Action login, Action install) : ObservableObject
+    IClipEngine engine, IToolchain tools, Desktop desktop, Action<SourceVideo, PreviewMedia> open, Action login, Action install) : ObservableObject
 {
     private SourceVideo? _chosen;
     private CancellationTokenSource? _thumbnails;
@@ -71,6 +71,7 @@ public sealed partial class HomeViewModel(
 
     [RelayCommand] private void Login() => login();
     [RelayCommand] private void Install() => install();
+    [RelayCommand] private Task UpdateAsync() => Operation.UpdateAndRetryAsync(tools, OpenAsync);
     [RelayCommand] private Task CopyDetailsAsync() => desktop.CopyTextAsync(Operation.Error?.Details ?? "");
 
     private async Task PrepareAsync(SourceVideo source)

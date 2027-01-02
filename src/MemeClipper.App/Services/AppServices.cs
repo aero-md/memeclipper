@@ -13,7 +13,10 @@ public sealed record AppServices(IClipEngine Engine, IToolchain Tools, SettingsS
         var options = FakeOptions.Parse(args);
         VideoView.Silent = options.Silent;
         if (options.Enabled)
-            return new(new FakeClipEngine(options), new FakeToolchain(options), new SettingsStore(options.DataDirectory));
+        {
+            var fake = new FakeToolchain(options);
+            return new(new FakeClipEngine(options, fake), fake, new SettingsStore(options.DataDirectory));
+        }
 
         var tools = new Toolchain();
         return new(new ClipEngine(tools), tools, new SettingsStore(SettingsStore.DefaultDirectory));

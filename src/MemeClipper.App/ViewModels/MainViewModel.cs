@@ -22,7 +22,7 @@ public sealed partial class MainViewModel : ObservableObject
         _desktop = desktop;
         BandFiles.Sweep();
         services.Engine.Cookies = services.Settings.Current.Cookies;
-        _home = new(services.Engine, desktop, OpenEditor, () => OpenSettings(retry: true), OpenSetup);
+        _home = new(services.Engine, services.Tools, desktop, OpenEditor, () => OpenSettings(retry: true), OpenSetup);
         Page = services.Settings.Current.DisclaimerAccepted ? _home : new DisclaimerViewModel(AcceptDisclaimer);
     }
 
@@ -65,9 +65,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     private async Task RequireToolsAsync()
     {
-        if (await _toolsReady || _closing || Page is SetupViewModel) return;
+        var ready = await _toolsReady;
+        if (_closing || Page is SetupViewModel) return;
+        if (ready)
+        {
+            Operation.Track(RefreshDownloaderAsync());
+            return;
+        }
         _home.Operation.Cancel();
         OpenSetup();
+    }
+
+    /// <summary>En silence : sans réseau, l'ancien yt-dlp reste, et les écrans d'erreur proposent la mise à jour.</summary>
+    private async Task RefreshDownloaderAsync()
+    {
+        try
+        {
+            if (await _services.Tools.IsDownloaderOutdatedAsync(_lifetime.Token))
+                await _services.Tools.UpdateDownloaderAsync(null, _lifetime.Token);
+        }
+        catch (Exception) { }
     }
 
     private async void AcceptDisclaimer()

@@ -30,9 +30,15 @@ public sealed class FakeToolchain(FakeOptions options) : IToolchain
         _ready = true;
     }
 
+    /// <summary>Une mise à jour demandée a abouti.</summary>
+    public bool Updated { get; private set; }
+
+    public Task<bool> IsDownloaderOutdatedAsync(CancellationToken ct) => Task.FromResult(false);
+
     public async Task UpdateDownloaderAsync(IProgress<WorkProgress>? progress, CancellationToken ct)
     {
         progress?.Report(new(WorkStage.InstallingTools, null, "yt-dlp"));
         await Task.Delay(options.Fast ? 50 : 2500, ct);
+        Updated = true;
     }
 }

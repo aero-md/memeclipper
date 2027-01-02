@@ -57,6 +57,15 @@ public sealed partial class Operation : ObservableObject
         }
     }
 
+    /// <summary>Met à jour yt-dlp, puis relance ce qui avait échoué. false si la mise à jour n'est pas allée au bout.</summary>
+    public async Task<bool> UpdateAndRetryAsync(IToolchain tools, Func<Task> retry)
+    {
+        if (!await RunAsync("Mise à jour de yt-dlp", tools.UpdateDownloaderAsync)) return false;
+        await retry();
+        Error = Error?.AfterUpdate();
+        return true;
+    }
+
     [RelayCommand(CanExecute = nameof(CanCancel))]
     public void Cancel()
     {

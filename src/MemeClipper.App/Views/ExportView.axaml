@@ -13,6 +13,7 @@
         <v:ErrorView DataContext="{Binding Operation.Error}"
                      LoginCommand="{Binding #Panel.((vm:ExportViewModel)DataContext).LoginCommand}"
                      InstallCommand="{Binding #Panel.((vm:ExportViewModel)DataContext).InstallCommand}"
+                     UpdateCommand="{Binding #Panel.((vm:ExportViewModel)DataContext).UpdateCommand}"
                      RetryCommand="{Binding #Panel.((vm:ExportViewModel)DataContext).StartCommand}"
                      CopyCommand="{Binding #Panel.((vm:ExportViewModel)DataContext).CopyDetailsCommand}" />
         <Button Classes="link" Content="Revenir au montage" Command="{Binding CloseCommand}" HorizontalAlignment="Left" />

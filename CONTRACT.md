@@ -39,6 +39,7 @@ Le code fait foi : `src/MemeClipper.Core/Contracts/`. Tout changement de ce doss
 - Bandes de légende : elles s'ajoutent à l'image, qui garde sa taille. L'interface dessine le texte une seule fois, pour l'aperçu comme pour le PNG donné au moteur. Aucun texte n'est rendu par ffmpeg.
 - GIF : `gifski.exe` est livré à côté de l'appli (`native/`, hors dépôt), pas installé par `Toolchain`. gifski est l'encodeur par défaut, ffmpeg (palette) le second. gifski est un processus séparé (AGPL) : ne pas le lier en bibliothèque.
 - Cache et outils : `%LOCALAPPDATA%\MemeClipper\` (`cache\`, `tools\`). Réglages de l'interface : `settings.json` au même endroit.
+- yt-dlp : mis à jour en silence au démarrage s'il a plus de 30 jours, d'où qu'il vienne (la copie de l'appli passe avant le PATH). Les erreurs qu'un yt-dlp dépassé peut causer proposent la mise à jour, qui relance ensuite l'action. Si l'échec revient, elle n'est plus proposée.
 - Cookies : jamais conservés, journalisés ni envoyés ailleurs qu'à yt-dlp. Un `cookies.txt` passe par une copie temporaire, supprimée à la fin, car yt-dlp réécrit le fichier qu'il reçoit.
 
 ## Style de code

@@ -287,6 +287,13 @@ public sealed partial class GifViewModel : ObservableObject
     }
 
     [RelayCommand] private void Retry() => Open();
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        var updated = await Opening.UpdateAndRetryAsync(_services.Tools, () => { Open(); return _opening; });
+        if (!updated && Opening.Error is null) IsShown = false;
+    }
     [RelayCommand] private Task CopyDetailsAsync() => _desktop.CopyTextAsync((Opening.Error ?? RenderError)?.Details ?? "");
 
     /// <summary>Format ou cadre modifiés : l'extrait reste bon, seul l'encodage est à refaire.</summary>

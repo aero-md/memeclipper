@@ -6,11 +6,11 @@ namespace MemeClipper.App.Fake;
 /// Moteur factice : lit une vidéo locale et simule délais et progression. Le lien pilote le scénario :
 /// un nom de ClipError fait échouer la lecture du lien (« https://x.com/LoginRequired »), « preview-DiskFull »
 /// l'aperçu, « export-DiskFull » l'export, « gif-Network » l'ouverture du rendu GIF, « rendu-Internal » un rendu sur trois, « multi » donne trois vidéos, « muet » une vidéo sans son,
-/// « petit » une source en 480p, « casse » un aperçu illisible.
+/// « perime » une vidéo indisponible tant que yt-dlp n'est pas mis à jour, « petit » une source en 480p, « casse » un aperçu illisible.
 /// Avec --remote : « flux » lit la vidéo sur ce serveur, « flux-separe » avec le son à part, « flux-mort » une adresse
 /// introuvable, « flux-expire » un flux périmé au bout de 40 s.
 /// </summary>
-public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
+public sealed class FakeClipEngine(FakeOptions options, FakeToolchain tools) : IClipEngine
 {
     private MediaProbe.Info? _info;
 
@@ -22,6 +22,7 @@ public sealed class FakeClipEngine(FakeOptions options) : IClipEngine
         // Une connexion choisie débloque le scénario, comme dans la vraie vie.
         if (Failure(url, "") is { } error && !(error.Code == ClipError.LoginRequired && Cookies.Kind != CookieSourceKind.None))
             throw error;
+        if (url.EndsWith("/perime") && !tools.Updated) throw new ClipException(ClipError.Unavailable, "[faux moteur] ERROR: Video unavailable");
         if (!Uri.TryCreate(url, UriKind.Absolute, out _)) throw new ClipException(ClipError.UnsupportedUrl);
 
         var info = await ProbeAsync(ct);

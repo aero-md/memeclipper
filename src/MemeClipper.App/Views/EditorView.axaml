@@ -18,6 +18,7 @@
           <v:ErrorView DataContext="{Binding PlayerError}" MaxWidth="440" VerticalAlignment="Center"
                        LoginCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).LoginCommand}"
                        InstallCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).InstallCommand}"
+                       UpdateCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).UpdateCommand}"
                        RetryCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).RetryPreviewCommand}"
                        CopyCommand="{Binding $parent[v:EditorView].((vm:EditorViewModel)DataContext).CopyDetailsCommand}" />
         </Border>

@@ -33,6 +33,9 @@ public interface IToolchain
     /// <summary>Installe ce qui manque dans le dossier de l'appli, sans droits administrateur.</summary>
     Task InstallAsync(IProgress<WorkProgress>? progress, CancellationToken ct);
 
+    /// <summary>true si le yt-dlp utilisé a plus de 30 jours : il marche encore, mais les plateformes ont pu changer.</summary>
+    Task<bool> IsDownloaderOutdatedAsync(CancellationToken ct);
+
     /// <summary>Met à jour yt-dlp (les plateformes changent souvent).</summary>
     Task UpdateDownloaderAsync(IProgress<WorkProgress>? progress, CancellationToken ct);
 }

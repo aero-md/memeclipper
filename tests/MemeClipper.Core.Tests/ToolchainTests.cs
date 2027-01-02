@@ -29,6 +29,23 @@ public class ToolchainTests
     public void Refuses_outdated_tools(string executable, string output, bool usable) =>
         Assert.Equal(usable, ToolPackage.IsVersionUsable(executable, output));
 
+    [Theory]
+    [InlineData("2026.08.19", true)]
+    [InlineData("2026.12.02\r\n", true)]
+    [InlineData("2026.12.03\r\n", false)]
+    [InlineData("2026.12.12.232323", false)]
+    [InlineData("2027.01.05", false)]
+    [InlineData("n'importe quoi", false)]
+    public void Spots_a_downloader_older_than_a_month(string output, bool outdated) =>
+        Assert.Equal(outdated, ToolPackage.IsDownloaderOutdated(output, new DateTime(2027, 1, 2)));
+
+    [Fact]
+    public async Task Missing_downloader_is_not_outdated()
+    {
+        using var temp = new TempFolder();
+        Assert.False(await new Toolchain(temp.Path, "").IsDownloaderOutdatedAsync(default));
+    }
+
     [Fact]
     public async Task Extracts_only_expected_files_whatever_their_path()
     {

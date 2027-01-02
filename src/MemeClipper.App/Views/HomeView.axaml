@@ -36,6 +36,7 @@
         <v:ErrorView x:Name="Error" DataContext="{Binding Operation.Error}"
                      LoginCommand="{Binding #Page.((vm:HomeViewModel)DataContext).LoginCommand}"
                      InstallCommand="{Binding #Page.((vm:HomeViewModel)DataContext).InstallCommand}"
+                     UpdateCommand="{Binding #Page.((vm:HomeViewModel)DataContext).UpdateCommand}"
                      CopyCommand="{Binding #Page.((vm:HomeViewModel)DataContext).CopyDetailsCommand}" />
         <StackPanel x:Name="ChoicePanel" Spacing="10">
           <TextBlock Text="Ce lien contient plusieurs vidéos. Laquelle ?" FontSize="14" />

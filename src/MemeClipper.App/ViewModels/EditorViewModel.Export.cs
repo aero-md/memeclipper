@@ -145,7 +145,7 @@ public sealed partial class EditorViewModel
         var image = OutputImage;
         var request = new ExportRequest(Source, [.. Cuts.Items], Quality.Value, FrameSettings,
             IsMuted || !HasAudio ? 0 : VolumePercent / 100, path, Gif: IsGif ? Gif.Settings : null, FreezeSound: FreezeSoundChoice.Value);
-        var export = new ExportViewModel(_services.Engine, _desktop, request, files => Captions.Write(files, image),
+        var export = new ExportViewModel(_services.Engine, _services.Tools, _desktop, request, files => Captions.Write(files, image),
             () => _showOverlay(null), _login, _install);
         _showOverlay(export);
         return export.StartAsync();

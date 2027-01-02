@@ -10,6 +10,7 @@ public partial class ErrorView : UserControl
 {
     public static readonly StyledProperty<ICommand?> LoginCommandProperty = AvaloniaProperty.Register<ErrorView, ICommand?>(nameof(LoginCommand));
     public static readonly StyledProperty<ICommand?> InstallCommandProperty = AvaloniaProperty.Register<ErrorView, ICommand?>(nameof(InstallCommand));
+    public static readonly StyledProperty<ICommand?> UpdateCommandProperty = AvaloniaProperty.Register<ErrorView, ICommand?>(nameof(UpdateCommand));
     public static readonly StyledProperty<ICommand?> RetryCommandProperty = AvaloniaProperty.Register<ErrorView, ICommand?>(nameof(RetryCommand));
     public static readonly StyledProperty<ICommand?> CopyCommandProperty = AvaloniaProperty.Register<ErrorView, ICommand?>(nameof(CopyCommand));
 
@@ -17,6 +18,7 @@ public partial class ErrorView : UserControl
 
     public ICommand? LoginCommand { get => GetValue(LoginCommandProperty); set => SetValue(LoginCommandProperty, value); }
     public ICommand? InstallCommand { get => GetValue(InstallCommandProperty); set => SetValue(InstallCommandProperty, value); }
+    public ICommand? UpdateCommand { get => GetValue(UpdateCommandProperty); set => SetValue(UpdateCommandProperty, value); }
     public ICommand? RetryCommand { get => GetValue(RetryCommandProperty); set => SetValue(RetryCommandProperty, value); }
     public ICommand? CopyCommand { get => GetValue(CopyCommandProperty); set => SetValue(CopyCommandProperty, value); }
 

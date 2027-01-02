@@ -15,7 +15,7 @@ public sealed class Toolchain : IToolchain, IToolLocator
     private readonly string[] _searchPath;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _installing = new(1, 1);
-    private readonly ConcurrentDictionary<(string Path, long Size, DateTime Written), bool> _usable = new();
+    private readonly ConcurrentDictionary<(string Path, long Size, DateTime Written), string> _versions = new();
 
     public Toolchain() : this(AppFolders.Tools, Environment.GetEnvironmentVariable("PATH") ?? "", SharedClient) { }
 
@@ -57,6 +57,11 @@ public sealed class Toolchain : IToolchain, IToolLocator
         finally { _installing.Release(); }
     }, ct);
 
+    public Task<bool> IsDownloaderOutdatedAsync(CancellationToken ct) => Failures.GuardAsync(async () =>
+        await FindAsync(ToolPackage.YtDlp, ct).ConfigureAwait(false) is { } folder
+        && await ReadVersionAsync(Path.Combine(folder, "yt-dlp.exe"), ct).ConfigureAwait(false) is { } version
+        && ToolPackage.IsDownloaderOutdated(version, DateTime.UtcNow), ct);
+
     public Task UpdateDownloaderAsync(IProgress<WorkProgress>? progress, CancellationToken ct) => Failures.GuardAsync(async () =>
     {
         await _installing.WaitAsync(ct).ConfigureAwait(false);
@@ -90,24 +95,25 @@ public sealed class Toolchain : IToolchain, IToolLocator
         foreach (var folder in _searchPath.Prepend(_toolsFolder).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (!package.Executables.All(e => File.Exists(Path.Combine(folder, e)))) continue;
-            var checks = await Task.WhenAll(package.Executables.Select(e => IsUsableAsync(Path.Combine(folder, e), ct))).ConfigureAwait(false);
-            if (checks.All(ok => ok)) return folder;
+            var checks = await Task.WhenAll(package.Executables.Select(e => ReadVersionAsync(Path.Combine(folder, e), ct))).ConfigureAwait(false);
+            if (checks.All(version => version is not null)) return folder;
         }
         return null;
     }
 
-    private async Task<bool> IsUsableAsync(string path, CancellationToken ct)
+    /// <summary>Sortie de « --version », ou null si l'outil est inutilisable.</summary>
+    private async Task<string?> ReadVersionAsync(string path, CancellationToken ct)
     {
         var file = new FileInfo(path);
         var key = (path, file.Length, file.LastWriteTimeUtc);
-        if (_usable.ContainsKey(key)) return true;
+        if (_versions.TryGetValue(key, out var known)) return known;
         // Un échec n'est pas retenu : il peut venir d'une machine surchargée.
-        var usable = await RunVersionAsync(path, ct).ConfigureAwait(false);
-        if (usable) _usable[key] = true;
-        return usable;
+        var version = await RunVersionAsync(path, ct).ConfigureAwait(false);
+        if (version is not null) _versions[key] = version;
+        return version;
     }
 
-    private async Task<bool> RunVersionAsync(string path, CancellationToken ct)
+    private async Task<string?> RunVersionAsync(string path, CancellationToken ct)
     {
         var name = Path.GetFileName(path).ToLowerInvariant();
         await using var folder = WorkFolder.Create(StagingFolder);
@@ -123,10 +129,10 @@ public sealed class Toolchain : IToolchain, IToolLocator
                     ["TEMP"] = folder.TempPath, ["TMP"] = folder.TempPath, ["DENO_NO_UPDATE_CHECK"] = "1",
                 },
             }, limit.Token).ConfigureAwait(false);
-            return result.ExitCode == 0 && ToolPackage.IsVersionUsable(name, result.Output);
+            return result.ExitCode == 0 && ToolPackage.IsVersionUsable(name, result.Output) ? result.Output : null;
         }
-        catch (System.ComponentModel.Win32Exception) { return false; }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
     }
 
     private async Task InstallPackageAsync(ToolPackage package, Action<double, string?> progress, CancellationToken ct)
@@ -149,7 +155,7 @@ public sealed class Toolchain : IToolchain, IToolLocator
         foreach (var executable in package.Executables)
         {
             ct.ThrowIfCancellationRequested();
-            if (!await RunVersionAsync(Path.Combine(ready, executable), ct).ConfigureAwait(false))
+            if (await RunVersionAsync(Path.Combine(ready, executable), ct).ConfigureAwait(false) is null)
                 throw new ClipException(ClipError.Internal, $"{executable} téléchargé mais inutilisable");
         }
         ct.ThrowIfCancellationRequested();

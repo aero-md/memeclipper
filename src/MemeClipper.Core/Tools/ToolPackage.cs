@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MemeClipper.Core.Tools;
@@ -43,6 +44,12 @@ internal sealed partial record ToolPackage(
                        && (!release.Success || int.Parse(release.Groups[1].Value) >= 7);
         }
     }
+
+    /// <summary>La version de yt-dlp est sa date de sortie.</summary>
+    public static bool IsDownloaderOutdated(string versionOutput, DateTime today) =>
+        YtDlpVersion().Match(versionOutput) is { Success: true } date
+        && DateTime.TryParseExact(date.Value, "yyyy.MM.dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var released)
+        && today - released > TimeSpan.FromDays(30);
 
     /// <summary>Lit « hash  nom » ou la sortie de Get-FileHash (deno).</summary>
     public static string? FindSha256(string text, string assetName)

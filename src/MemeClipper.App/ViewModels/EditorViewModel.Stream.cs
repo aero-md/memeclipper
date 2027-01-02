@@ -130,6 +130,16 @@ public sealed partial class EditorViewModel
         return RenewAsync(_allowRemote);
     }
 
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        var failed = PlayerError;
+        PlayerError = null;
+        if (await Stream.UpdateAndRetryAsync(_services.Tools, RetryPreviewAsync)) PlayerError = PlayerError?.AfterUpdate();
+        // Mise à jour annulée : l'échec d'avant est toujours là.
+        else PlayerError = Stream.Error ?? failed;
+    }
+
     private async void OnWaitingChanged()
     {
         FrameDuration = _player!.FrameDuration;

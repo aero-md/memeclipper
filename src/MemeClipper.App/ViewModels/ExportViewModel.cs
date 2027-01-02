@@ -8,7 +8,7 @@ using MemeClipper.Core;
 namespace MemeClipper.App.ViewModels;
 
 public sealed partial class ExportViewModel(
-    IClipEngine engine, Desktop desktop, ExportRequest request, Func<BandFiles, CaptionBands> drawBands,
+    IClipEngine engine, IToolchain tools, Desktop desktop, ExportRequest request, Func<BandFiles, CaptionBands> drawBands,
     Action close, Action login, Action install) : ObservableObject
 {
     public Operation Operation { get; } = new();
@@ -52,6 +52,12 @@ public sealed partial class ExportViewModel(
     [RelayCommand] private Task CopyDetailsAsync() => desktop.CopyTextAsync(Operation.Error?.Details ?? "");
     [RelayCommand] private void Login() => login();
     [RelayCommand] private void Install() => install();
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (!await Operation.UpdateAndRetryAsync(tools, StartAsync) && Operation.Error is null) close();
+    }
 
     [RelayCommand]
     public void Close()
